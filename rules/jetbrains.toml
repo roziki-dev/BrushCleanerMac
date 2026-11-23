@@ -1,0 +1,11 @@
+[app]
+name = "JetBrains IDEs"
+bundle_prefix = "com.jetbrains."
+
+[leftovers]
+paths = [
+  "~/Library/Application Support/JetBrains",
+  "~/Library/Caches/JetBrains",
+  "~/Library/Logs/JetBrains"
+]
+category = "JetBrains Caches & Logs"

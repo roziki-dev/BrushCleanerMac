@@ -1,0 +1,19 @@
+# Rust build artifacts
+target/
+Cargo.lock
+
+# Swift / Xcode build artifacts
+.build/
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+
+# macOS system files
+.DS_Store
+*.swp
+*~
+
+# Release distributions
+dist/
+*.dmg

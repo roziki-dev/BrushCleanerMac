@@ -1,0 +1,12 @@
+[app]
+name = "Xcode & Developer Tools"
+bundle_id = "com.apple.dt.Xcode"
+
+[leftovers]
+paths = [
+  "~/Library/Developer/Xcode/DerivedData",
+  "~/Library/Developer/Xcode/Archives",
+  "~/Library/Developer/CoreSimulator/Caches",
+  "~/Library/Caches/com.apple.dt.Xcode"
+]
+category = "Xcode Developer Junk"

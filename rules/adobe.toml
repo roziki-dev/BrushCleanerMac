@@ -1,0 +1,11 @@
+[app]
+name = "Adobe Creative Cloud"
+bundle_prefix = "com.adobe."
+
+[leftovers]
+paths = [
+  "~/Library/Application Support/Adobe",
+  "~/Library/Caches/Adobe",
+  "~/Library/Logs/Adobe"
+]
+category = "Adobe Residues"

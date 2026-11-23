@@ -1,0 +1,12 @@
+[app]
+name = "Docker Desktop"
+bundle_id = "com.docker.docker"
+
+[leftovers]
+paths = [
+  "~/Library/Containers/com.docker.docker",
+  "~/Library/Application Support/Docker Desktop",
+  "~/Library/Group Containers/group.com.docker",
+  "~/.docker"
+]
+category = "Docker VM & Containers"

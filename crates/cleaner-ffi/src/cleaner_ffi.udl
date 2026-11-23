@@ -1,0 +1,15 @@
+namespace cleaner_ffi {
+    boolean check_full_disk_access();
+    string scan_installed_apps_json();
+    string find_app_leftovers_json(string bundle_id, string app_name, string? app_path, string? icon_path);
+    string scan_orphaned_leftovers_json(string rules_dir);
+    string scan_all_junk_json();
+    string safe_trash_paths_json(sequence<string> paths);
+    string get_log_file_path();
+    sequence<string> get_recent_logs(u32 max_lines);
+    void start_trash_watcher(CleanerWatcherCallback callback);
+};
+
+callback interface CleanerWatcherCallback {
+    void on_app_uninstalled(string leftover_json);
+};

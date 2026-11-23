@@ -1,0 +1,10 @@
+[app]
+name = "Steam"
+bundle_id = "com.valvesoftware.steam"
+
+[leftovers]
+paths = [
+  "~/Library/Application Support/Steam",
+  "~/Library/Logs/Steam"
+]
+category = "Steam Client & Shaders"

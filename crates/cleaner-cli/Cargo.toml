@@ -1,0 +1,16 @@
+[package]
+name = "cleaner-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "brush-cleaner"
+path = "src/main.rs"
+
+[dependencies]
+cleaner-core = { path = "../cleaner-core" }
+clap = { workspace = true }
+env_logger = { workspace = true }
+log = { workspace = true }
