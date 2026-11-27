@@ -106,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Ensure bare SwiftPM executables appear in the Dock and bring the main UI window to the front
         NSApp.setActivationPolicy(.regular)
+        applyCustomAppIconIfNeeded()
         NSApp.activate(ignoringOtherApps: true)
 
         let showWidget = UserDefaults.standard.object(forKey: "brushcleaner.showMenuBarWidget") as? Bool ?? true
@@ -127,6 +128,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 window.makeKeyAndOrderFront(nil)
             }
             NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    private func applyCustomAppIconIfNeeded() {
+        // When running as a bare SwiftPM debug binary (outside a .app bundle), load the custom icon for the Dock
+        if let bundleIcon = Bundle.main.path(forResource: "AppIcon", ofType: "icns"),
+           let img = NSImage(contentsOfFile: bundleIcon) {
+            NSApp.applicationIconImage = img
+            return
+        }
+        let fallbackPaths = [
+            "assets/AppIcon.icns",
+            "assets/AppIcon-1024.png",
+            "../../assets/AppIcon.icns",
+            "../../assets/AppIcon-1024.png"
+        ]
+        for rel in fallbackPaths {
+            if FileManager.default.fileExists(atPath: rel),
+               let img = NSImage(contentsOfFile: rel) {
+                NSApp.applicationIconImage = img
+                return
+            }
         }
     }
 
