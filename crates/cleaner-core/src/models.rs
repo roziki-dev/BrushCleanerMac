@@ -50,6 +50,35 @@ pub struct CleanResult {
     pub failed_paths: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MemoryStats {
+    pub total_bytes: u64,
+    pub used_bytes: u64,
+    pub available_bytes: u64,
+    pub active_bytes: u64,
+    pub wired_bytes: u64,
+    pub compressed_bytes: u64,
+    pub inactive_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcessMemoryInfo {
+    pub pid: i32,
+    pub name: String,
+    pub command: String,
+    pub memory_bytes: u64,
+    pub cpu_percent: f64,
+    pub is_protected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MemoryFreeResult {
+    pub before_available_bytes: u64,
+    pub after_available_bytes: u64,
+    pub freed_bytes: u64,
+    pub closed_pids: Vec<i32>,
+}
+
 pub trait CleanerEventListener: Send + Sync + 'static {
     fn on_scan_progress(&self, scanned_count: u64, current_path: String);
     fn on_app_uninstalled_event(&self, leftover: AppLeftover);

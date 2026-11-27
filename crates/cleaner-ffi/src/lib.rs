@@ -53,12 +53,31 @@ pub fn safe_trash_paths_json(paths: Vec<String>) -> String {
     serde_json::to_string(&result).unwrap_or_else(|_| "{}".to_string())
 }
 
+pub fn get_memory_stats_json() -> String {
+    let stats = cleaner_core::get_memory_stats();
+    serde_json::to_string(&stats).unwrap_or_else(|_| "{}".to_string())
+}
+
+pub fn get_top_memory_processes_json(limit: u32) -> String {
+    let procs = cleaner_core::get_top_memory_processes(limit as usize);
+    serde_json::to_string(&procs).unwrap_or_else(|_| "[]".to_string())
+}
+
+pub fn free_up_memory_json(pids_to_close: Vec<i32>) -> String {
+    let result = cleaner_core::free_up_memory(&pids_to_close);
+    serde_json::to_string(&result).unwrap_or_else(|_| "{}".to_string())
+}
+
 pub fn get_log_file_path() -> String {
     cleaner_core::get_log_file_path().to_string_lossy().to_string()
 }
 
 pub fn get_recent_logs(max_lines: u32) -> Vec<String> {
     cleaner_core::read_recent_logs(max_lines as usize)
+}
+
+pub trait CleanerWatcherCallback: Send + Sync {
+    fn on_app_uninstalled(&self, leftover_json: String);
 }
 
 struct FfiEventListener {

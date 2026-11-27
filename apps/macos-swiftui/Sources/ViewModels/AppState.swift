@@ -2,17 +2,56 @@ import SwiftUI
 import AppKit
 
 public enum NavigationSection: String, CaseIterable, Identifiable {
+    case smartCare = "Smart Care"
+    case memory = "Free Memory"
+    case junk = "System & Dev Junk"
     case uninstaller = "App Uninstaller"
     case orphaned = "Orphaned Files"
-    case junk = "Junk & Dev Cache"
+    case settings = "Settings"
 
     public var id: String { rawValue }
 
     public var iconName: String {
         switch self {
-        case .uninstaller: return "trash"
-        case .orphaned: return "shippingbox"
-        case .junk: return "wrench.and.screwdriver"
+        case .smartCare: return "sparkles"
+        case .memory: return "memorychip.fill"
+        case .junk: return "bolt.shield.fill"
+        case .uninstaller: return "square.grid.2x2.fill"
+        case .orphaned: return "shippingbox.fill"
+        case .settings: return "gearshape.fill"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .smartCare: return "Quick overview & 1-click clean"
+        case .memory: return "Monitor RAM & close heavy processes"
+        case .junk: return "Caches, logs & dev build files"
+        case .uninstaller: return "Remove apps & hidden leftovers"
+        case .orphaned: return "Residues from deleted apps"
+        case .settings: return "Status bar widget & auto startup"
+        }
+    }
+
+    public var gradient: LinearGradient {
+        switch self {
+        case .smartCare: return BrushTheme.smartCareGradient
+        case .memory: return BrushTheme.memoryGradient
+        case .junk: return BrushTheme.junkGradient
+        case .uninstaller: return BrushTheme.uninstallerGradient
+        case .orphaned: return BrushTheme.orphanedGradient
+        case .settings: return BrushTheme.settingsGradient
+        }
+    }
+
+    public var accentColor: Color {
+        switch self {
+        case .smartCare: return Color(red: 0.85, green: 0.25, blue: 0.72)
+        case .memory: return Color(red: 0.14, green: 0.82, blue: 0.58)
+        case .junk: return Color(red: 0.16, green: 0.72, blue: 0.94)
+        case .uninstaller: return Color(red: 0.98, green: 0.40, blue: 0.40)
+        case .orphaned: return Color(red: 0.98, green: 0.65, blue: 0.22)
+        case .settings: return Color(red: 0.52, green: 0.42, blue: 0.96)
         }
     }
 }
@@ -21,87 +60,382 @@ public enum NavigationSection: String, CaseIterable, Identifiable {
 public final class AppState: ObservableObject {
     public static let shared = AppState()
 
-    @Published public var selectedSection: NavigationSection = .uninstaller
+    @Published public var selectedSection: NavigationSection = .smartCare
     @Published public var hasFullDiskAccess: Bool = true
     @Published public var isScanning: Bool = false
-    @Published public var statusMessage: String = "Ready"
+    @Published public var isCleaning: Bool = false
+    @Published public var hasCompletedInitialScan: Bool = false
+    @Published public var statusMessage: String = "Ready to optimize your Mac"
+
+    // Disk stats
+    @Published public var diskTotalBytes: UInt64 = 0
+    @Published public var diskAvailableBytes: UInt64 = 0
 
     // Apps & Leftovers
     @Published public var installedApps: [AppBundleInfo] = []
     @Published public var selectedAppLeftover: AppLeftover? = nil
     @Published public var selectedAppInfo: AppBundleInfo? = nil
+    @Published public var selectedLeftoverPaths: Set<String> = []
+    @Published public var isLoadingAppLeftover: Bool = false
+
+    private var leftoverCache: [String: AppLeftover] = [:]
+    private var appSelectionTask: Task<Void, Never>? = nil
 
     // Orphaned Items
     @Published public var orphanedItems: [AppLeftover] = []
+    @Published public var selectedOrphanIds: Set<String> = []
 
     // Junk Items
     @Published public var junkSummary: JunkScanSummary? = nil
+    @Published public var selectedJunkPaths: Set<String> = []
 
     // Trash Watcher Alerts
     @Published public var recentUninstalledAlert: AppLeftover? = nil
     @Published public var hasUnreadAlerts: Bool = false
 
-    // Cleaning State
+    // Cleaning State & Preferences
     @Published public var lastCleanResult: CleanResult? = nil
-    @Published public var showCleanConfirmation: Bool = false
+    @Published public var snowEffectEnabled: Bool = true {
+        didSet {
+            UserDefaults.standard.set(snowEffectEnabled, forKey: "brushcleaner.snowEffectEnabled")
+        }
+    }
+    @Published public var trashWatcherEnabled: Bool = true {
+        didSet {
+            UserDefaults.standard.set(trashWatcherEnabled, forKey: "brushcleaner.trashWatcherEnabled")
+            if trashWatcherEnabled {
+                startTrashWatcher()
+            } else {
+                AppTrashWatcher.shared.stop()
+            }
+        }
+    }
+    @Published public var launchAtLogin: Bool = false
+    @Published public var launchAtLoginDetail: String = "Disabled"
+
+    // Memory & Processes
+    @Published public var memoryStats: MemoryStats = CleanerBridge.shared.getMemoryStats()
+    @Published public var topProcesses: [RunningProcessInfo] = []
+    @Published public var selectedProcessPids: Set<Int32> = []
+    @Published public var isFreeingMemory: Bool = false
+    @Published public var lastMemoryResult: MemoryFreeResult? = nil
 
     private init() {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: "brushcleaner.snowEffectEnabled") != nil {
+            self.snowEffectEnabled = defaults.bool(forKey: "brushcleaner.snowEffectEnabled")
+        }
+        if defaults.object(forKey: "brushcleaner.trashWatcherEnabled") != nil {
+            self.trashWatcherEnabled = defaults.bool(forKey: "brushcleaner.trashWatcherEnabled")
+        }
         checkPermissions()
+        refreshDiskStats()
+
+        // Check auto-startup status asynchronously off the main thread so launch never stalls
+        Task.detached(priority: .utility) {
+            let startup = CleanerBridge.shared.getLaunchAtLoginStatus()
+            await MainActor.run {
+                self.launchAtLogin = startup.enabled
+                self.launchAtLoginDetail = startup.detail
+            }
+        }
+    }
+
+    public func updateLaunchAtLogin(_ enabled: Bool) {
+        Task.detached(priority: .userInitiated) {
+            let result = CleanerBridge.shared.setLaunchAtLogin(enabled)
+            await MainActor.run {
+                self.launchAtLogin = result.enabled
+                self.launchAtLoginDetail = result.detail
+                self.statusMessage = result.enabled
+                    ? "Auto startup enabled"
+                    : "Auto startup disabled"
+            }
+        }
+    }
+
+    public var diskUsedBytes: UInt64 {
+        diskTotalBytes > diskAvailableBytes ? diskTotalBytes - diskAvailableBytes : 0
+    }
+
+    public var diskUsedRatio: Double {
+        guard diskTotalBytes > 0 else { return 0 }
+        return Double(diskUsedBytes) / Double(diskTotalBytes)
+    }
+
+    public var totalOrphanedBytes: UInt64 {
+        orphanedItems.reduce(0) { $0 + $1.totalBytes }
+    }
+
+    public var totalReclaimableBytes: UInt64 {
+        (junkSummary?.totalCombinedBytes ?? 0) + totalOrphanedBytes
+    }
+
+    public var selectedJunkBytes: UInt64 {
+        guard let summary = junkSummary else { return 0 }
+        return (summary.systemJunk + summary.developerJunk)
+            .filter { selectedJunkPaths.contains($0.path) }
+            .reduce(0) { $0 + $1.sizeBytes }
+    }
+
+    public var selectedOrphanBytes: UInt64 {
+        orphanedItems
+            .filter { selectedOrphanIds.contains($0.id) }
+            .reduce(0) { $0 + $1.totalBytes }
+    }
+
+    public var selectedLeftoverBytes: UInt64 {
+        guard let leftover = selectedAppLeftover else { return 0 }
+        return leftover.items
+            .filter { selectedLeftoverPaths.contains($0.path) }
+            .reduce(0) { $0 + $1.sizeBytes }
     }
 
     public func checkPermissions() {
         self.hasFullDiskAccess = CleanerBridge.shared.checkFullDiskAccess()
     }
 
-    public func scanAll() async {
-        isScanning = true
-        statusMessage = "Scanning apps & leftovers..."
+    public func refreshDiskStats() {
+        let homeURL = FileManager.default.homeDirectoryForCurrentUser
+        if let values = try? homeURL.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]) {
+            if let total = values.volumeTotalCapacity {
+                self.diskTotalBytes = UInt64(max(0, total))
+            }
+            if let avail = values.volumeAvailableCapacityForImportantUsage {
+                self.diskAvailableBytes = UInt64(max(0, avail))
+            }
+        }
+    }
 
+    public func scanAll() async {
+        guard !isScanning else { return }
+        isScanning = true
+        defer { isScanning = false }
+
+        lastCleanResult = nil
+        leftoverCache.removeAll()
+        statusMessage = "Scanning apps, caches & memory..."
         checkPermissions()
-        let apps = await CleanerBridge.shared.scanInstalledApps()
+        refreshDiskStats()
+
+        // Run independent scans in parallel for fast startup
+        async let appsTask = CleanerBridge.shared.scanInstalledApps()
+        async let junkTask = CleanerBridge.shared.scanJunk()
+        async let procsTask = CleanerBridge.shared.getTopMemoryProcesses(limit: 25)
+
+        let apps = await appsTask
         self.installedApps = apps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 
         let ids = Set(apps.map { $0.bundleId.lowercased() })
-        statusMessage = "Scanning orphaned files..."
-        self.orphanedItems = await CleanerBridge.shared.scanOrphaned(installedIds: ids)
+        statusMessage = "Checking orphaned ~/Library residues..."
+        let orphaned = await CleanerBridge.shared.scanOrphaned(installedIds: ids)
+        self.orphanedItems = orphaned.sorted { $0.totalBytes > $1.totalBytes }
+        self.selectedOrphanIds = Set(self.orphanedItems.map { $0.id })
 
-        statusMessage = "Scanning developer & system junk..."
-        self.junkSummary = await CleanerBridge.shared.scanJunk()
+        let summary = await junkTask
+        self.junkSummary = summary
+        self.selectedJunkPaths = Set(
+            (summary.systemJunk + summary.developerJunk)
+                .filter { $0.safety == .safe }
+                .map { $0.path }
+        )
 
-        isScanning = false
-        statusMessage = "Scan complete."
+        self.memoryStats = CleanerBridge.shared.getMemoryStats()
+        let procs = await procsTask
+        self.topProcesses = procs
+        let validPids = Set(procs.filter { !$0.isProtected }.map { $0.pid })
+        self.selectedProcessPids = self.selectedProcessPids.intersection(validPids)
+
+        hasCompletedInitialScan = true
+        statusMessage = "Scan complete — \(ByteFormatter.format(totalReclaimableBytes)) ready to clean"
     }
 
-    public func selectApp(_ app: AppBundleInfo) async {
+    public var selectedProcessesMemoryBytes: UInt64 {
+        topProcesses
+            .filter { selectedProcessPids.contains($0.pid) && !$0.isProtected }
+            .reduce(0) { $0 + $1.memoryBytes }
+    }
+
+    public func refreshMemory() async {
+        self.memoryStats = CleanerBridge.shared.getMemoryStats()
+        let procs = await CleanerBridge.shared.getTopMemoryProcesses(limit: 25)
+        self.topProcesses = procs
+        let validPids = Set(procs.filter { !$0.isProtected }.map { $0.pid })
+        self.selectedProcessPids = self.selectedProcessPids.intersection(validPids)
+    }
+
+    public func toggleProcessSelection(_ pid: Int32) {
+        if selectedProcessPids.contains(pid) {
+            selectedProcessPids.remove(pid)
+        } else {
+            selectedProcessPids.insert(pid)
+        }
+    }
+
+    public func quitProcess(_ proc: RunningProcessInfo) async {
+        guard !proc.isProtected else { return }
+        isFreeingMemory = true
+        statusMessage = "Closing \(proc.name) to free \(proc.formattedMemory)..."
+        let res = await CleanerBridge.shared.freeUpMemory(processesToClose: [proc])
+        self.lastMemoryResult = res
+        await refreshMemory()
+        isFreeingMemory = false
+        statusMessage = "Closed \(proc.name) — Available RAM: \(memoryStats.formattedAvailable)"
+    }
+
+    public func freeUpMemory(includeSelectedProcesses: Bool = true) async {
+        isFreeingMemory = true
+        let toClose = includeSelectedProcesses
+            ? topProcesses.filter { selectedProcessPids.contains($0.pid) && !$0.isProtected }
+            : []
+        statusMessage = toClose.isEmpty
+            ? "Optimizing RAM & purging inactive caches..."
+            : "Closing \(toClose.count) process(es) & freeing RAM..."
+        let res = await CleanerBridge.shared.freeUpMemory(processesToClose: toClose)
+        self.lastMemoryResult = res
+        self.selectedProcessPids.removeAll()
+        await refreshMemory()
+        isFreeingMemory = false
+        statusMessage = "Memory freed (\(res.formattedFreed)) — Available RAM: \(memoryStats.formattedAvailable)"
+    }
+
+    public func selectApp(_ app: AppBundleInfo) {
+        // Cancel any in-flight scan from a previous selection
+        appSelectionTask?.cancel()
         self.selectedAppInfo = app
-        self.selectedAppLeftover = await CleanerBridge.shared.findLeftovers(
-            bundleId: app.bundleId,
-            appName: app.name,
-            appPath: app.appPath
-        )
+
+        // Instant cache hit (0ms)
+        if let cached = leftoverCache[app.id] {
+            self.isLoadingAppLeftover = false
+            self.selectedAppLeftover = cached
+            self.selectedLeftoverPaths = app.isProtected ? [] : Set(cached.items.map { $0.path })
+            return
+        }
+
+        // Immediate UI feedback while scanning in background
+        self.isLoadingAppLeftover = true
+        self.selectedAppLeftover = nil
+        self.selectedLeftoverPaths = []
+
+        appSelectionTask = Task {
+            let leftover = await CleanerBridge.shared.findLeftovers(
+                bundleId: app.bundleId,
+                appName: app.name,
+                appPath: app.appPath
+            )
+            guard !Task.isCancelled, self.selectedAppInfo?.id == app.id else { return }
+            self.leftoverCache[app.id] = leftover
+            self.selectedAppLeftover = leftover
+            self.selectedLeftoverPaths = app.isProtected ? [] : Set(leftover.items.map { $0.path })
+            self.isLoadingAppLeftover = false
+        }
+    }
+
+    public func toggleJunkSelection(_ path: String) {
+        if selectedJunkPaths.contains(path) {
+            selectedJunkPaths.remove(path)
+        } else {
+            selectedJunkPaths.insert(path)
+        }
+    }
+
+    public func toggleOrphanSelection(_ id: String) {
+        if selectedOrphanIds.contains(id) {
+            selectedOrphanIds.remove(id)
+        } else {
+            selectedOrphanIds.insert(id)
+        }
+    }
+
+    public func toggleLeftoverSelection(_ path: String) {
+        if selectedLeftoverPaths.contains(path) {
+            selectedLeftoverPaths.remove(path)
+        } else {
+            selectedLeftoverPaths.insert(path)
+        }
+    }
+
+    public func cleanSelectedLeftovers() async {
+        guard let leftover = selectedAppLeftover else { return }
+        if let app = selectedAppInfo, app.isProtected {
+            statusMessage = "Blocked: \(app.name) is a protected macOS built-in application."
+            CleanerBridge.shared.logActivity(level: "PROTECTED", message: "Blocked uninstall attempt for macOS built-in app: \(app.name) (\(app.bundleId))")
+            return
+        }
+        let paths = leftover.items.map { $0.path }.filter { selectedLeftoverPaths.contains($0) }
+        guard !paths.isEmpty else { return }
+
+        isCleaning = true
+        statusMessage = "Moving \(leftover.appName) files to Trash..."
+        let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "App Leftovers (\(leftover.appName))")
+        self.lastCleanResult = res
+        self.selectedAppLeftover = nil
+        self.selectedAppInfo = nil
+        isCleaning = false
+        await scanAll()
+        self.lastCleanResult = res
     }
 
     public func cleanLeftovers(_ leftover: AppLeftover) async {
         let paths = leftover.items.map { $0.path }
+        isCleaning = true
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "App Leftovers (\(leftover.appName))")
-        self.lastCleanResult = res
-        // Refresh
+        isCleaning = false
         await scanAll()
+        self.lastCleanResult = res
     }
 
-    public func cleanJunk(safeOnly: Bool) async {
-        guard let summary = junkSummary else { return }
-        var paths: [String] = []
-        for item in summary.systemJunk {
-            if !safeOnly || item.safety == .safe { paths.push(item.path) }
-        }
-        for item in summary.developerJunk {
-            if !safeOnly || item.safety == .safe { paths.push(item.path) }
-        }
+    public func cleanSelectedOrphans() async {
+        let paths = orphanedItems
+            .filter { selectedOrphanIds.contains($0.id) }
+            .flatMap { $0.items.map { $0.path } }
+        guard !paths.isEmpty else { return }
 
-        let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: safeOnly ? "Clean Safe Junk" : "Clean All Junk")
+        isCleaning = true
+        statusMessage = "Cleaning orphaned residues..."
+        let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Clean Orphaned Leftovers")
+        isCleaning = false
+        await scanAll()
         self.lastCleanResult = res
+    }
+
+    public func cleanSelectedJunk() async {
+        let paths = Array(selectedJunkPaths)
+        guard !paths.isEmpty else { return }
+
+        isCleaning = true
+        statusMessage = "Cleaning selected junk & caches..."
+        let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Clean Selected Junk")
+        isCleaning = false
         self.junkSummary = await CleanerBridge.shared.scanJunk()
+        if let summary = self.junkSummary {
+            self.selectedJunkPaths = Set(
+                (summary.systemJunk + summary.developerJunk)
+                    .filter { $0.safety == .safe }
+                    .map { $0.path }
+            )
+        }
+        refreshDiskStats()
+        self.lastCleanResult = res
+        statusMessage = "Cleaned \(res.formattedFreed) safely to macOS Trash"
+    }
+
+    public func cleanAllSmartCare() async {
+        var paths = Array(selectedJunkPaths)
+        let orphanPaths = orphanedItems
+            .filter { selectedOrphanIds.contains($0.id) }
+            .flatMap { $0.items.map { $0.path } }
+        paths.append(contentsOf: orphanPaths)
+
+        guard !paths.isEmpty else { return }
+
+        isCleaning = true
+        statusMessage = "Running Smart Care cleanup..."
+        let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Smart Care Cleanup")
+        isCleaning = false
+        await scanAll()
+        self.lastCleanResult = res
+        statusMessage = "Smart Care freed \(res.formattedFreed) (\(res.successCount) items moved to Trash)"
     }
 
     public func purgeAllCachesQuick() async {
@@ -112,17 +446,35 @@ public final class AppState: ObservableObject {
         let safePaths = (summary.systemJunk + summary.developerJunk)
             .filter { $0.safety == .safe }
             .map { $0.path }
-        _ = await CleanerBridge.shared.safeTrashPaths(safePaths, operation: "Quick Cache Purge")
+        let res = await CleanerBridge.shared.safeTrashPaths(safePaths, operation: "Quick Cache Purge")
+        self.lastCleanResult = res
         self.junkSummary = await CleanerBridge.shared.scanJunk()
+        refreshDiskStats()
     }
 
     public func openActivityLog() {
         CleanerBridge.shared.openLogFile()
     }
 
+    public func startTrashWatcher() {
+        AppTrashWatcher.shared.start { leftover in
+            Task { @MainActor in
+                self.recentUninstalledAlert = leftover
+                self.hasUnreadAlerts = true
+                self.statusMessage = "\(leftover.appName) removed — \(leftover.formattedSize) leftovers detected"
+                StatusBarController.shared.setAlertBadge(true)
+            }
+        }
+    }
+
+    public func dismissUninstalledAlert() {
+        self.recentUninstalledAlert = nil
+        self.hasUnreadAlerts = false
+        StatusBarController.shared.setAlertBadge(false)
+    }
+
     /// Memory optimization: called when window is hidden
     public func optimizeMemoryOnWindowClose() {
-        // Clear heavy UI selection and preview caches
         self.selectedAppLeftover = nil
         NSApp.setActivationPolicy(.accessory)
     }
@@ -131,11 +483,5 @@ public final class AppState: ObservableObject {
     public func restoreRegularActivationPolicy() {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-    }
-}
-
-private extension Array {
-    mutating func push(_ element: Element) {
-        append(element)
     }
 }

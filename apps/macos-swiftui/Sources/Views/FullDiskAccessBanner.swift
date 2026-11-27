@@ -6,16 +6,19 @@ public struct FullDiskAccessBanner: View {
     public var body: some View {
         if !state.hasFullDiskAccess {
             HStack(spacing: 12) {
-                Image(systemName: "exclamationmark.shield.fill")
-                    .foregroundColor(.orange)
-                    .font(.title2)
+                IconBadgeView(
+                    systemName: "lock.shield.fill",
+                    gradient: BrushTheme.orphanedGradient,
+                    size: 32
+                )
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Full Disk Access Required")
-                        .font(.headline)
-                    Text("BrushCleaner needs Full Disk Access to scan sandbox containers in ~/Library.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text("Full Disk Access Recommended")
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text("Grant Full Disk Access so BrushCleaner can scan sandbox containers in ~/Library.")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(BrushTheme.subtleText)
                 }
 
                 Spacer()
@@ -23,19 +26,24 @@ public struct FullDiskAccessBanner: View {
                 Button("Grant Access") {
                     CleanerBridge.shared.openFullDiskAccessSettings()
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.orphanedGradient, glowColor: .orange))
 
-                Button("Check Again") {
+                Button("Recheck") {
                     state.checkPermissions()
                 }
-                .controlSize(.small)
+                .buttonStyle(GlassButtonStyle())
             }
             .padding(12)
-            .background(Color.orange.opacity(0.12))
-            .cornerRadius(8)
-            .padding(.horizontal)
-            .padding(.top, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.orange.opacity(0.14))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.orange.opacity(0.35), lineWidth: 1)
+            )
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
         }
     }
 }

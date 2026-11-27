@@ -55,6 +55,7 @@ public struct AppBundleInfo: Codable, Identifiable, Sendable {
     public let version: String?
     public let iconPath: String?
     public let appPath: String
+    public let isProtected: Bool
 
     enum CodingKeys: String, CodingKey {
         case name
@@ -62,6 +63,7 @@ public struct AppBundleInfo: Codable, Identifiable, Sendable {
         case version
         case iconPath = "icon_path"
         case appPath = "app_path"
+        case isProtected = "is_protected"
     }
 }
 
@@ -136,5 +138,90 @@ public enum ByteFormatter {
 
     public static func format(_ bytes: UInt64) -> String {
         formatter.string(fromByteCount: Int64(bytes))
+    }
+}
+
+public enum BrushAppInfo {
+    public static var version: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+    }
+
+    public static var build: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+    }
+
+    public static var displayVersion: String {
+        "v\(version)"
+    }
+
+    public static var fullVersion: String {
+        "v\(version) (Build \(build))"
+    }
+
+    public static var architecture: String {
+        #if arch(arm64)
+        return "Apple Silicon (arm64)"
+        #elseif arch(x86_64)
+        return "Intel (x86_64)"
+        #else
+        return "macOS"
+        #endif
+    }
+
+    public static var macOSVersion: String {
+        ProcessInfo.processInfo.operatingSystemVersionString
+    }
+}
+
+public struct MemoryStats: Sendable {
+    public let totalBytes: UInt64
+    public let usedBytes: UInt64
+    public let availableBytes: UInt64
+    public let activeBytes: UInt64
+    public let wiredBytes: UInt64
+    public let compressedBytes: UInt64
+    public let inactiveBytes: UInt64
+
+    public var usedRatio: Double {
+        guard totalBytes > 0 else { return 0 }
+        return min(1.0, Double(usedBytes) / Double(totalBytes))
+    }
+
+    public var usedPercentage: Int {
+        Int(usedRatio * 100.0)
+    }
+
+    public var formattedTotal: String { ByteFormatter.format(totalBytes) }
+    public var formattedUsed: String { ByteFormatter.format(usedBytes) }
+    public var formattedAvailable: String { ByteFormatter.format(availableBytes) }
+    public var formattedActive: String { ByteFormatter.format(activeBytes) }
+    public var formattedWired: String { ByteFormatter.format(wiredBytes) }
+    public var formattedCompressed: String { ByteFormatter.format(compressedBytes) }
+    public var formattedInactive: String { ByteFormatter.format(inactiveBytes) }
+}
+
+public struct RunningProcessInfo: Identifiable, Sendable {
+    public var id: Int32 { pid }
+    public let pid: Int32
+    public let name: String
+    public let bundlePath: String?
+    public let memoryBytes: UInt64
+    public let cpuPercent: Double
+    public let isUserApp: Bool
+    public let isProtected: Bool
+
+    public var formattedMemory: String {
+        ByteFormatter.format(memoryBytes)
+    }
+}
+
+public struct MemoryFreeResult: Sendable {
+    public let beforeAvailableBytes: UInt64
+    public let afterAvailableBytes: UInt64
+    public let freedBytes: UInt64
+    public let closedProcessesCount: Int
+
+    public var formattedFreed: String {
+        ByteFormatter.format(freedBytes)
     }
 }

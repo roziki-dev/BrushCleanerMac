@@ -3,59 +3,134 @@ import SwiftUI
 public struct MainView: View {
     @ObservedObject var state: AppState
 
+    private var isBusy: Bool {
+        state.isScanning || state.isCleaning || state.isFreeingMemory
+    }
+
+    private var busyTitle: String {
+        if state.isCleaning { return "Cleaning Files..." }
+        if state.isFreeingMemory { return "Optimizing Memory..." }
+        return "Scanning Your Mac..."
+    }
+
+    private var busyGradient: LinearGradient {
+        if state.isFreeingMemory { return BrushTheme.memoryGradient }
+        return state.selectedSection.gradient
+    }
+
     public var body: some View {
-        NavigationSplitView {
+        ZStack {
+            HStack(spacing: 0) {
             SidebarView(state: state)
-                .frame(minWidth: 200)
-        } detail: {
-            VStack(spacing: 0) {
-                FullDiskAccessBanner(state: state)
 
-                switch state.selectedSection {
-                case .uninstaller:
-                    AppUninstallerSection(state: state)
-                case .orphaned:
-                    OrphanedSection(state: state)
-                case .junk:
-                    JunkCleanerSection(state: state)
+            ZStack {
+                CosmicBackgroundView(accentColor: state.selectedSection.accentColor)
+                    .animation(.easeInOut(duration: 0.35), value: state.selectedSection)
+
+                if state.snowEffectEnabled {
+                    SnowfallView(flakeCount: 55)
                 }
 
-                Divider()
+                VStack(spacing: 0) {
+                    FullDiskAccessBanner(state: state)
 
-                // Bottom Status Bar
-                HStack {
-                    if state.isScanning {
-                        ProgressView()
-                            .controlSize(.small)
+                    Group {
+                        switch state.selectedSection {
+                        case .smartCare:
+                            SmartCareSection(state: state)
+                        case .memory:
+                            MemorySection(state: state)
+                        case .junk:
+                            JunkCleanerSection(state: state)
+                        case .uninstaller:
+                            AppUninstallerSection(state: state)
+                        case .orphaned:
+                            OrphanedSection(state: state)
+                        case .settings:
+                            SettingsSection(state: state)
+                        }
                     }
-                    Text(state.statusMessage)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    Spacer()
+                    // Bottom Frosted Status Bar
+                    HStack(spacing: 10) {
+                        if state.isScanning || state.isCleaning {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white)
+                        } else {
+                            Circle()
+                                .fill(Color(red: 0.20, green: 0.85, blue: 0.58))
+                                .frame(width: 7, height: 7)
+                        }
 
-                    Button {
-                        state.openActivityLog()
-                    } label: {
-                        Label("Logs", systemImage: "doc.text")
-                            .font(.caption2)
+                        Text(state.statusMessage)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundColor(BrushTheme.subtleText)
+                            .lineLimit(1)
+
+                        Spacer()
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                state.snowEffectEnabled.toggle()
+                            }
+                        } label: {
+                            Label(state.snowEffectEnabled ? "Snow On" : "Snow Off", systemImage: "snowflake")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(state.snowEffectEnabled ? .cyan : BrushTheme.mutedText)
+                        }
+                        .buttonStyle(.plain)
+
+                        Circle()
+                            .fill(Color.white.opacity(0.2))
+                            .frame(width: 3, height: 3)
+
+                        Button {
+                            state.openActivityLog()
+                        } label: {
+                            Label("Activity Log", systemImage: "doc.text")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(BrushTheme.subtleText)
+                        }
+                        .buttonStyle(.plain)
+
+                        Circle()
+                            .fill(Color.white.opacity(0.2))
+                            .frame(width: 3, height: 3)
+
+                        HStack(spacing: 5) {
+                            Image(systemName: state.hasFullDiskAccess ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
+                                .font(.system(size: 11))
+                                .foregroundColor(state.hasFullDiskAccess ? Color(red: 0.20, green: 0.85, blue: 0.58) : .orange)
+                            Text(state.hasFullDiskAccess ? "Full Disk Access" : "Limited Access")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(state.hasFullDiskAccess ? BrushTheme.subtleText : .orange)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .foregroundColor(.secondary)
-
-                    Divider()
-                        .frame(height: 12)
-
-                    Text("Full Disk Access: \(state.hasFullDiskAccess ? "Granted" : "Missing")")
-                        .font(.caption2)
-                        .foregroundColor(state.hasFullDiskAccess ? .green : .orange)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 9)
+                    .background(Color.black.opacity(0.26))
+                    .overlay(
+                        Rectangle()
+                            .fill(Color.white.opacity(0.07))
+                            .frame(height: 1),
+                        alignment: .top
+                    )
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .background(Color(NSColor.windowBackgroundColor))
             }
         }
-        .frame(minWidth: 850, minHeight: 550)
-        .background(.ultraThinMaterial)
+        if isBusy {
+            FullScreenLoadingOverlay(
+                title: busyTitle,
+                message: state.statusMessage,
+                gradient: busyGradient
+            )
+            .transition(.opacity)
+        }
+        }
+        .animation(.easeInOut(duration: 0.2), value: isBusy)
+        .frame(minWidth: 940, minHeight: 610)
+        .preferredColorScheme(.dark)
     }
 }

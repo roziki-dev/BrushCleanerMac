@@ -5,6 +5,9 @@ namespace cleaner_ffi {
     string scan_orphaned_leftovers_json(string rules_dir);
     string scan_all_junk_json();
     string safe_trash_paths_json(sequence<string> paths);
+    string get_memory_stats_json();
+    string get_top_memory_processes_json(u32 limit);
+    string free_up_memory_json(sequence<i32> pids_to_close);
     string get_log_file_path();
     sequence<string> get_recent_logs(u32 max_lines);
     void start_trash_watcher(CleanerWatcherCallback callback);

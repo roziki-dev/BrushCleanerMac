@@ -1,14 +1,16 @@
 use crate::error::CleanerError;
 use plist::Value;
-use std::path::{Path, PathBuf};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppBundleInfo {
     pub name: String,
     pub bundle_id: String,
     pub version: Option<String>,
     pub icon_path: Option<String>,
     pub app_path: String,
+    pub is_protected: bool,
 }
 
 pub fn parse_app_bundle<P: AsRef<Path>>(app_path: P) -> Result<AppBundleInfo, CleanerError> {
@@ -66,12 +68,18 @@ pub fn parse_app_bundle<P: AsRef<Path>>(app_path: P) -> Result<AppBundleInfo, Cl
 
     let icon_path = resolve_app_icon(p, icon_file);
 
+    let app_path_str = p.to_string_lossy().to_string();
+    let is_protected = app_path_str.starts_with("/System/")
+        || bundle_id.to_lowercase().starts_with("com.apple.")
+        || name == "BrushCleanerMac";
+
     Ok(AppBundleInfo {
         name,
         bundle_id,
         version,
         icon_path,
-        app_path: p.to_string_lossy().to_string(),
+        app_path: app_path_str,
+        is_protected,
     })
 }
 

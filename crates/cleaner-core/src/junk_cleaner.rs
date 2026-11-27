@@ -1,6 +1,5 @@
 use crate::models::{JunkItem, JunkScanSummary, SafetyLevel};
 use crate::security::{calculate_path_size, dirs_home};
-use std::path::{Path, PathBuf};
 
 pub fn scan_all_junk() -> JunkScanSummary {
     let system_junk = scan_system_junk();

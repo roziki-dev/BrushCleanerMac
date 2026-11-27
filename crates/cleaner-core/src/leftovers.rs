@@ -3,7 +3,7 @@ use crate::plist_parser::{parse_app_bundle, AppBundleInfo};
 use crate::rules::CustomRule;
 use crate::security::{calculate_path_size, dirs_home};
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Common directories where apps are installed
 pub fn app_search_directories() -> Vec<PathBuf> {

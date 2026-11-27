@@ -1,7 +1,6 @@
 use clap::{Parser, Subcommand};
 use cleaner_core::models::{AppLeftover, CleanerEventListener};
 use cleaner_core::*;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -41,6 +40,16 @@ enum Commands {
         lines: usize,
         #[arg(short, long)]
         open: bool,
+    },
+    /// Inspect RAM usage and top memory-consuming processes
+    Memory {
+        #[arg(short, long, default_value_t = 15)]
+        limit: usize,
+    },
+    /// Free up inactive RAM and optionally terminate specified PIDs
+    FreeMemory {
+        #[arg(long)]
+        pids: Vec<i32>,
     },
     /// Start the background FSEvents Trash Watcher daemon
     Watch,
@@ -104,9 +113,11 @@ fn main() {
                     Some(&app.app_path),
                     app.icon_path.as_deref(),
                 );
+                let flag = if app.is_protected { " [🔒 macOS Protected]" } else { "" };
                 println!(
-                    "• {} (Bundle: {}) - Leftover items: {}, Total: {}",
+                    "• {}{} (Bundle: {}) - Leftover items: {}, Total: {}",
                     app.name,
+                    flag,
                     if app.bundle_id.is_empty() { "N/A" } else { &app.bundle_id },
                     leftovers.items.len(),
                     format_bytes(leftovers.total_bytes)
@@ -193,6 +204,17 @@ fn main() {
 
             match matched {
                 Some(app) => {
+                    if app.is_protected {
+                        println!(
+                            "🛡️  Blocked: '{}' ({}) is a protected macOS built-in application and cannot be uninstalled.",
+                            app.name, app.bundle_id
+                        );
+                        log_activity(
+                            "PROTECTED",
+                            &format!("CLI blocked uninstall attempt for macOS built-in app: {} ({})", app.name, app.bundle_id),
+                        );
+                        return;
+                    }
                     let leftovers = find_app_leftovers(
                         &app.bundle_id,
                         &app.name,
@@ -237,6 +259,47 @@ fn main() {
                     }
                 }
             }
+        }
+        Commands::Memory { limit } => {
+            let stats = get_memory_stats();
+            println!("🧠 Memory Overview:");
+            println!(
+                "   Total: {} | Used: {} | Available: {}",
+                format_bytes(stats.total_bytes),
+                format_bytes(stats.used_bytes),
+                format_bytes(stats.available_bytes)
+            );
+            println!(
+                "   Active: {} | Wired: {} | Compressed: {} | Purgeable: {}\n",
+                format_bytes(stats.active_bytes),
+                format_bytes(stats.wired_bytes),
+                format_bytes(stats.compressed_bytes),
+                format_bytes(stats.inactive_bytes)
+            );
+            let procs = get_top_memory_processes(limit);
+            println!("Top {} Memory Consumers:", procs.len());
+            for p in procs {
+                let tag = if p.is_protected { " [Protected]" } else { "" };
+                println!(
+                    "  • PID {:<6} | {:<10} | CPU {:>5.1}% | {}{}",
+                    p.pid,
+                    format_bytes(p.memory_bytes),
+                    p.cpu_percent,
+                    p.name,
+                    tag
+                );
+            }
+        }
+        Commands::FreeMemory { pids } => {
+            println!("⚡ Optimizing RAM & freeing memory...");
+            let res = free_up_memory(&pids);
+            println!(
+                "✅ Freed {} (closed {} process(es)). Available RAM now: {}",
+                format_bytes(res.freed_bytes),
+                res.closed_pids.len(),
+                format_bytes(res.after_available_bytes)
+            );
+            println!("   Activity logged to: {}", get_log_file_path().display());
         }
         Commands::Watch => {
             println!("👀 Trash Watcher daemon active. Watching /Applications and ~/Applications...");

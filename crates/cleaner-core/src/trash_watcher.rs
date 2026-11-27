@@ -1,17 +1,16 @@
 use crate::error::CleanerError;
 use crate::leftovers::find_app_leftovers;
-use crate::models::{AppLeftover, CleanerEventListener};
+use crate::models::CleanerEventListener;
 use crate::plist_parser::parse_app_bundle;
 use crate::security::dirs_home;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::thread;
 
 pub struct TrashWatcher {
     _watcher: RecommendedWatcher,
-    app_cache: Arc<Mutex<HashMap<PathBuf, (String, String)>>>,
+    _app_cache: Arc<Mutex<HashMap<PathBuf, (String, String)>>>,
 }
 
 impl TrashWatcher {
@@ -50,7 +49,7 @@ impl TrashWatcher {
 
         Ok(Self {
             _watcher: watcher,
-            app_cache,
+            _app_cache: app_cache,
         })
     }
 

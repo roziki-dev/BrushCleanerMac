@@ -1,5 +1,5 @@
 use crate::error::CleanerError;
-use crate::models::{LeftoverItem, SafetyLevel};
+use crate::models::LeftoverItem;
 use crate::security::{calculate_path_size, dirs_home};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
