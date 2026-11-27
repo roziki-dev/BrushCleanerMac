@@ -9,6 +9,8 @@
 
 All file removals are strictly routed through the **macOS Trash** (never `rm -rf` or permanent deletion) and automatically recorded in a timestamped activity log.
 
+![BrushCleanerMac Preview](assets/images.png)
+
 ---
 
 ## Features
