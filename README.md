@@ -1,147 +1,139 @@
-# BrushCleanerMac (Mac Cleaner Open Source)
+# BrushCleanerMac
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/Version-0.1.0-purple.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-macOS%2013.0%2B-lightgrey.svg)](https://apple.com)
-[![Architecture](https://img.shields.io/badge/Architecture-Universal%20(ARM64%20%2B%20x86__64)-green.svg)]()
+[![Architecture](https://img.shields.io/badge/Architecture-Apple%20Silicon%20%26%20Intel-green.svg)]()
 
-> **BrushCleanerMac** adalah aplikasi pembersih macOS open-source, ultra-ringan, dan berkinerja tinggi yang terinspirasi dari CleanMyMac dan AppCleaner. Dibangun dengan **Rust** sebagai mesin traversal & scanning inti berkecepatan tinggi dan **SwiftUI** sebagai layer antarmuka native macOS via **UniFFI**.
+**BrushCleanerMac** is a lightweight, open-source macOS cleaner and system optimizer built with a **Rust core engine** (`cleaner-core`, `cleaner-ffi`, `cleaner-cli`) and a **native macOS SwiftUI interface** (`apps/macos-swiftui`).
 
----
-
-## ⚡ Fitur Utama (MVP)
-
-### 1. Smart App Uninstaller & Trash Watcher
-- **Mekanisme Deteksi Bundle:** Membaca `Contents/Info.plist` untuk mengekstrak `CFBundleIdentifier` dan memetakan direktori residu di `~/Library/Application Support`, `Containers`, `Caches`, `Logs`, `Preferences`, `Saved Application State`, dan `LaunchAgents`.
-- **Trash Watcher Daemon (FSEvents):** Menggunakan Apple `FSEvents` kernel API via Rust (0% CPU idle, < 5 MB RAM). Saat sebuah `.app` dibuang ke Trash, watcher langsung mendeteksi sisa file di `~/Library` dan memicu notifikasi native / Menu Bar badge untuk pembersihan instan.
-
-### 2. Orphaned Leftovers Scanner & TOML Rule Engine
-- **Deteksi Residu Yatim Piatu:** Melakukan traversal cepat pada `~/Library/*` untuk mendeteksi folder reverse-DNS (`com.*`, `io.*`, `org.*`) yang aplikasi induknya sudah tidak terinstall di sistem.
-- **Community Rules (TOML):** Mendukung aturan deklaratif di `rules/*.toml` untuk aplikasi kompleks dengan custom paths (JetBrains, Docker, Xcode, Adobe, Steam).
-
-### 3. Developer & System Junk Cleaner (USP Pembeda)
-- **Developer Junk:**
-  - Xcode `DerivedData` & iOS Simulator caches.
-  - Cargo registry cache (`~/.cargo/registry/cache`).
-  - Homebrew bottles cache (`~/Library/Caches/Homebrew`).
-  - Gradle, Maven, npm, dan CocoaPods cache.
-- **System Junk:** User caches, logs usang di `~/Library/Logs`, file installer `.dmg` / `.pkg` usang di `~/Downloads`.
-
-### 4. Status Bar Menu Bar Extra & App Lifecycle
-- **MenuBarExtra SwiftUI:** Menggunakan style window popover 320px (`.menuBarExtraStyle(.window)`) dengan indikator badge dinamis.
-- **Contextual Alert Card:** Muncul otomatis saat aplikasi baru dibuang ke Trash ("Sisa Slack.app 840 MB - Clean Now").
-- **1-Click Quick Purge:** Tombol pembersihan cache aman sekali klik dari status bar.
-- **Siklus Hidup Hemat Memori:** Ketika jendela utama ditutup (tombol merah X), aplikasi beralih ke `NSApp.setActivationPolicy(.accessory)`, membebaskan cache list di memori (idle RAM ~15–25 MB) dan tetap berjalan di menu bar.
-
-### 5. Kebijakan Keamanan (Safe Deletion & TCC)
-- **DILARANG `rm -rf` / `remove_dir_all`:** Semua penghapusan file wajib dialihkan ke macOS Trash menggunakan crate `trash`, sehingga pengguna selalu dapat melakukan *Put Back* dari Trash jika terjadi kesalahan.
-- **Full Disk Access (TCC):** Deteksi otomatis izin akses `~/Library/Containers`. Menampilkan onboarding terpandu dengan tautan langsung ke System Settings jika izin belum diberikan.
-
-### 6. Activity & Deletion Logging (.log)
-- Setiap aktivitas penghapusan dan scanning otomatis dicatat ke berkas log:
-  `~/Library/Logs/BrushCleanerMac/activity.log`
-- Format log mencakup: **Date & Time (YYYY-MM-DD HH:MM:SS)**, **Tipe Aksi**, **Nama Operasi**, **Path Lengkap File yang Dihapus**, **Ukuran Berkas**, dan **Status**:
-  ```log
-  [2026-11-23 21:18:30] [START] Starting operation 'CLI Clean Junk' on 4 target path(s)
-  [2026-11-23 21:18:30] [DELETED] Operation: CLI Clean Junk | Path: /Users/user/Library/Developer/Xcode/DerivedData | Size: 1.45 GB | Status: Moved to macOS Trash
-  [2026-11-23 21:18:31] [COMPLETE] Finished operation 'CLI Clean Junk': 4 file(s) moved to trash, freed 1.82 GB, 0 failed
-  ```
-- **Akses Log:**
-  - Melalui CLI: `cargo run -p cleaner-cli -- logs` (atau dengan flag `--open` untuk membuka langsung di Console.app)
-  - Melalui UI: Klik tombol **Logs** di status bar bawah atau footer MenuBar popover.
+All file removals are strictly routed through the **macOS Trash** (never `rm -rf` or permanent deletion) and automatically recorded in a timestamped activity log.
 
 ---
 
-## 🏗️ Arsitektur Proyek (Thin Adapter Pattern)
+## Features
+
+### 1. Smart Care Dashboard
+- Parallel scan across installed applications, orphaned residues, developer/system caches, and live RAM stats.
+- Interactive summary cards and 1-click safe cleanup with full-window blocking loading overlay while operations run.
+
+### 2. Free Memory (Live RAM Monitor & Process Optimizer)
+- Real-time physical & virtual memory breakdown via macOS Darwin `host_statistics64` / `vm_stat` (**Available**, **Used**, **Active**, **Wired**, **Compressed**, **Purgeable**).
+- Lists top memory-consuming processes with native macOS app icons, PID, RAM usage, and CPU %.
+- Critical macOS system processes (`kernel_task`, `WindowServer`, `Finder`, `launchd`, etc.) are automatically flagged as **Protected**.
+- Supports 1-click **Free Up RAM** and graceful termination (`NSRunningApplication.terminate()` / `SIGTERM`) of selected heavy user apps.
+
+### 3. Smart App Uninstaller & Built-in macOS Protection
+- Reads `Contents/Info.plist` to map associated files across `~/Library/Application Support`, `Containers`, `Caches`, `Logs`, `Preferences`, `Saved Application State`, and `LaunchAgents`.
+- **macOS Built-in Protection:** Automatically detects and flags Apple system apps (`/System/...`, `com.apple.*`) with a `macOS Protected` badge and disables removal.
+- Includes selective per-component checkboxes, native confirmation dialog before moving files to Trash, and in-memory icon & leftover caching for fast browsing.
+
+### 4. Background Trash Watcher
+- Lightweight kernel-level watcher (`DispatchSource` in Swift / `notify` FSEvents in Rust) monitoring `/Applications` and `~/Applications` with near-zero idle CPU.
+- Automatically detects leftover files in `~/Library` when an app is manually dragged to Trash via Finder, displays a notification badge in the Menu Bar, and offers 1-click cleanup.
+
+### 5. Orphaned Leftovers Scanner & Community TOML Rules
+- Compares reverse-DNS directories in `~/Library` against currently installed applications to identify residues from previously deleted apps.
+- Extensible declarative rules in `rules/*.toml` (JetBrains, Docker, Xcode, Adobe, Steam).
+
+### 6. System & Developer Junk Cleaner
+- Cleans Xcode `DerivedData`, iOS Simulator caches, Homebrew cache, Cargo registry cache, Gradle/Maven caches, npm cache, and `~/Library/Logs` with selective checkboxes.
+
+### 7. Native Status Bar Widget & Settings
+- **Status Bar Widget (`NSStatusBar` + `NSPopover`):** Quick cache purge, quick RAM free-up, live SSD storage bar, and uninstalled-app alerts.
+- **Settings Panel:**
+  - Toggle **Show Status Bar Widget** on/off immediately (persisted in `UserDefaults`).
+  - Toggle **Launch at Login (Auto Startup)** via `SMAppService` (when bundled as `.app`) or user `LaunchAgent` (`~/Library/LaunchAgents/com.brushcleaner.mac.plist`).
+  - Toggle **Background Trash Watcher** and **Snowfall Ambient Effect**.
+  - Direct links to **Full Disk Access** settings, **Activity Log**, and **About / Version Info**.
+
+### 8. Activity & Deletion Log (`.log`)
+Every deletion, memory optimization, protected block, and settings change is logged to:
+```text
+~/Library/Logs/BrushCleanerMac/activity.log
+```
+Example output:
+```log
+[2026-11-28 02:18:30] [START] Starting operation 'Clean Selected Junk' on 2 item(s)
+[2026-11-28 02:18:30] [DELETED] Operation: Clean Selected Junk | Path: /Users/user/Library/Developer/Xcode/DerivedData | Size: 1.45 GB | Status: Moved to macOS Trash
+[2026-11-28 02:18:31] [MEMORY] Free Up RAM completed | Closed 1 process(es) | Freed: 642.10 MB | Available RAM: 6.12 GB
+```
+
+---
+
+## Project Structure
 
 ```plaintext
 BrushCleanerMac/
-├── Cargo.toml                  # Workspace root (Rust)
-├── rules/                      # Community TOML rules
-│   ├── jetbrains.toml
-│   ├── docker.toml
-│   ├── xcode.toml
-│   ├── adobe.toml
-│   └── steam.toml
+├── Cargo.toml                          # Rust workspace root
+├── LICENSE                             # MIT License
+├── rules/                              # Community TOML rules (jetbrains, docker, xcode, adobe, steam)
 ├── crates/
-│   ├── cleaner-core/           # 100% Pure Rust logic (scanner, plist, FSEvents, trash, rule parser)
-│   ├── cleaner-ffi/            # Thin UniFFI adapter untuk Swift
-│   └── cleaner-cli/            # Command-line interface via clap
+│   ├── cleaner-core/                   # Pure Rust engine (scanner, plist, memory, FSEvents, trash, logger, rules)
+│   ├── cleaner-ffi/                    # UniFFI adapter for Swift bindings
+│   └── cleaner-cli/                    # CLI binary (`brush-cleaner`) using clap
 ├── apps/
-│   └── macos-swiftui/          # Native macOS SwiftUI Application
+│   └── macos-swiftui/                  # Native macOS SwiftUI App (macOS 13+)
 │       ├── Package.swift
 │       └── Sources/
-│           ├── BrushCleanerApp.swift
-│           ├── Bridge/         # Swift DTOs & Bridge
-│           ├── ViewModels/     # AppState (@Observable)
-│           └── Views/          # SwiftUI Views (MenuBar, Uninstaller, Junk, etc.)
+│           ├── BrushCleanerApp.swift   # App entry point, AppDelegate & StatusBarController
+│           ├── Theme/Theme.swift       # Cosmic glassmorphism theme, SnowfallView & LoadingOverlay
+│           ├── Bridge/                 # CleanerBridge, CleanerModels & AppTrashWatcher
+│           ├── ViewModels/AppState.swift
+│           └── Views/                  # SmartCare, Memory, Junk, Uninstaller, Orphaned, Settings, MenuBar
 ├── scripts/
-│   └── build_universal.sh      # Universal binary build script
+│   └── build_universal.sh              # Universal binary (arm64 + x86_64) build script
 ├── Casks/
-│   └── brush-cleaner.rb        # Homebrew Cask formula
+│   └── brush-cleaner.rb                # Homebrew Cask formula template
 └── .github/workflows/
-    └── release.yml             # GitHub Actions Universal Build & DMG Release
+    └── release.yml                     # GitHub Actions CI release workflow
 ```
 
 ---
 
-## 🚀 Cara Menjalankan & Membangun
+## Getting Started
 
-### Prasyarat
-- macOS 13.0+ (Ventura, Sonoma, Sequoia)
-- Xcode 15+ / Command Line Tools (`swift --version`)
-- Rust toolchain (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`)
+### Prerequisites
+- macOS 13.0+ (Apple Silicon or Intel)
+- Xcode 15+ / Swift 5.9+ (`swift --version`)
+- Rust toolchain (`cargo --version`, e.g. `brew install rust` or via `rustup`)
 
-### 1. Menjalankan CLI Tool (Terminal)
+### Run the macOS SwiftUI App (Debug Mode)
 ```bash
-# Scan aplikasi yang terpasang beserta residunya
+cd apps/macos-swiftui
+swift run
+```
+Or open directly in Xcode:
+```bash
+open apps/macos-swiftui/Package.swift
+```
+
+### Build & Run the Rust CLI (`brush-cleaner`)
+```bash
+# Build & test the full Rust workspace
+cargo build --workspace
+cargo test --workspace
+
+# Run CLI subcommands
 cargo run -p cleaner-cli -- apps
-
-# Scan residu yatim piatu (orphaned leftovers)
-cargo run -p cleaner-cli -- orphaned
-
-# Scan junk sistem & developer
+cargo run -p cleaner-cli -- memory --limit 15
+cargo run -p cleaner-cli -- free-memory
 cargo run -p cleaner-cli -- junk
-
-# Bersihkan junk yang aman langsung ke Trash
 cargo run -p cleaner-cli -- clean-junk
-
-# Jalankan daemon Trash Watcher di background
+cargo run -p cleaner-cli -- orphaned
+cargo run -p cleaner-cli -- logs
+cargo run -p cleaner-cli -- logs --open
 cargo run -p cleaner-cli -- watch
 ```
 
-### 2. Membangun Aplikasi Universal Binary (.dmg)
+### Build Universal Binary Release
 ```bash
 chmod +x scripts/build_universal.sh
 ./scripts/build_universal.sh
 ```
-Output berkas `.dmg` dan executable CLI `brush-cleaner` akan otomatis disimpan di folder `dist/`.
-
-### 3. Distribusi Homebrew (Tanpa Gatekeeper Sandbox)
-Untuk menginstall tanpa alert Gatekeeper:
-```bash
-brew install --cask username/tap/brush-cleaner --no-quarantine
-```
 
 ---
 
-## 📝 Format Community Rules (TOML)
-Tambahkan file aturan baru di direktori `rules/<app-name>.toml`:
+## License
 
-```toml
-[app]
-name = "JetBrains IDEs"
-bundle_prefix = "com.jetbrains."
-
-[leftovers]
-paths = [
-  "~/Library/Application Support/JetBrains",
-  "~/Library/Caches/JetBrains",
-  "~/Library/Logs/JetBrains"
-]
-category = "JetBrains Caches & Logs"
-```
-
----
-
-## 📜 Lisensi
-Proyek ini didistribusikan di bawah lisensi **MIT**. Silakan gunakan dan kembangkan secara bebas.
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
