@@ -1,0 +1,77 @@
+#!/bin/bash
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VERSION="${1:-0.1.0}"
+DIST_DIR="$PROJECT_ROOT/dist"
+APP_BUNDLE="$DIST_DIR/BrushCleanerMac.app"
+
+mkdir -p "$DIST_DIR"
+
+echo "==> Building BrushCleanerMac SwiftUI app (Release)..."
+cd "$PROJECT_ROOT/apps/macos-swiftui"
+swift build -c release
+
+SWIFT_BIN="$(swift build -c release --show-bin-path)/BrushCleanerMac"
+if [ ! -f "$SWIFT_BIN" ]; then
+  echo "Error: Swift release binary not found at $SWIFT_BIN"
+  exit 1
+fi
+
+echo "==> Packaging $APP_BUNDLE..."
+rm -rf "$APP_BUNDLE"
+mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+
+cp "$SWIFT_BIN" "$APP_BUNDLE/Contents/MacOS/BrushCleanerMac"
+chmod +x "$APP_BUNDLE/Contents/MacOS/BrushCleanerMac"
+
+cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>BrushCleanerMac</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.brushcleaner.mac</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>BrushCleanerMac</string>
+    <key>CFBundleDisplayName</key>
+    <string>BrushCleanerMac</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>${VERSION}</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>
+EOF
+
+echo "==> Ad-hoc codesigning $APP_BUNDLE..."
+codesign --force --deep --sign - "$APP_BUNDLE"
+
+echo "==> Creating DMG image..."
+DMG_STAGING="$DIST_DIR/dmg_root"
+DMG_PATH="$DIST_DIR/BrushCleanerMac-${VERSION}.dmg"
+rm -rf "$DMG_STAGING" "$DMG_PATH"
+mkdir -p "$DMG_STAGING"
+
+cp -R "$APP_BUNDLE" "$DMG_STAGING/"
+ln -s /Applications "$DMG_STAGING/Applications"
+if [ -f "$DIST_DIR/brush-cleaner" ]; then
+  cp "$DIST_DIR/brush-cleaner" "$DMG_STAGING/"
+fi
+
+hdiutil create -volname "BrushCleanerMac" -srcfolder "$DMG_STAGING" -ov -format UDZO "$DMG_PATH"
+rm -rf "$DMG_STAGING"
+
+echo "==> Done! Packaged: $DMG_PATH"
