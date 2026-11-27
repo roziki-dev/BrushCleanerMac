@@ -79,3 +79,21 @@ jobs:
             dist/brush-cleaner
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update Homebrew Cask SHA256 & Version (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          DMG_FILE="dist/BrushCleanerMac-${VERSION}.dmg"
+          SHA256="$(shasum -a 256 "$DMG_FILE" | awk '{print $1}')"
+
+          sed -i '' "s/^  version \".*\"/  version \"${VERSION}\"/" Casks/brush-cleaner.rb
+          sed -i '' "s/^  sha256 .*/  sha256 \"${SHA256}\"/" Casks/brush-cleaner.rb
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout main
+          git add Casks/brush-cleaner.rb
+          git commit -m "chore(homebrew): update brush-cleaner cask to v${VERSION}" || true
+          git push origin main || true

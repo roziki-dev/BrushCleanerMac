@@ -1,14 +1,13 @@
 cask "brush-cleaner" do
   version "0.1.0"
-  sha256 :no_check # Replace with release SHA256
+  sha256 :no_check
 
-  url "https://github.com/example/BrushCleanerMac/releases/download/v#{version}/BrushCleanerMac-v#{version}.dmg"
+  url "https://github.com/roziki-dev/BrushCleanerMac/releases/download/v#{version}/BrushCleanerMac-#{version}.dmg"
   name "BrushCleanerMac"
-  desc "Ultra-fast, open-source macOS cleaner written in Rust and SwiftUI"
-  homepage "https://github.com/example/BrushCleanerMac"
+  desc "Ultra-lightweight, open-source macOS cleaner and RAM optimizer built with Rust & SwiftUI"
+  homepage "https://github.com/roziki-dev/BrushCleanerMac"
 
-  # Note for users without Apple Developer certificate:
-  # Install with: brew install --cask brush-cleaner --no-quarantine
+  depends_on macos: ">= :ventura"
 
   app "BrushCleanerMac.app"
   binary "brush-cleaner"
@@ -16,6 +15,16 @@ cask "brush-cleaner" do
   zap trash: [
     "~/Library/Application Support/BrushCleanerMac",
     "~/Library/Caches/BrushCleanerMac",
+    "~/Library/Logs/BrushCleanerMac",
+    "~/Library/LaunchAgents/com.brushcleaner.mac.plist",
     "~/Library/Preferences/com.brushcleaner.mac.plist",
   ]
+
+  caveats <<~EOS
+    BrushCleanerMac is an open-source, ad-hoc signed app.
+    If macOS Gatekeeper blocks launch, install with:
+      brew install --cask brush-cleaner --no-quarantine
+    Or remove the quarantine attribute manually:
+      xattr -cr /Applications/BrushCleanerMac.app
+  EOS
 end

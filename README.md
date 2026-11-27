@@ -95,6 +95,12 @@ BrushCleanerMac/
 
 ## Getting Started
 
+### Install via Homebrew (Recommended)
+```bash
+brew tap roziki-dev/brushcleaner https://github.com/roziki-dev/BrushCleanerMac
+brew install --cask brush-cleaner --no-quarantine
+```
+
 ### Prerequisites
 - macOS 13.0+ (Apple Silicon or Intel)
 - Xcode 15+ / Swift 5.9+ (`swift --version`)
