@@ -93,13 +93,26 @@ BrushCleanerMac/
 
 ---
 
-## Getting Started
+## Installation
 
-### Install via Homebrew (Recommended)
+### Option 1: Install via Homebrew (Recommended)
 ```bash
 brew tap roziki-dev/brushcleaner https://github.com/roziki-dev/BrushCleanerMac
 brew install --cask brush-cleaner --no-quarantine
 ```
+
+### Option 2: Manual Install (`.dmg`)
+1. Download the latest `BrushCleanerMac-<version>.dmg` from [GitHub Releases](https://github.com/roziki-dev/BrushCleanerMac/releases).
+2. Double-click the `.dmg` file and drag **BrushCleanerMac.app** into your **Applications** folder.
+3. Because BrushCleanerMac is an open-source, ad-hoc signed app, if macOS Gatekeeper blocks the first launch, run:
+   ```bash
+   xattr -cr /Applications/BrushCleanerMac.app
+   ```
+   *(Or right-click **BrushCleanerMac.app** → **Open**).*
+
+---
+
+## Development & Building from Source
 
 ### Prerequisites
 - macOS 13.0+ (Apple Silicon or Intel)
