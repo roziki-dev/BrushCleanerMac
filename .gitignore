@@ -1,20 +1,40 @@
-# Rust build artifacts
+# Rust build & compiled library artifacts
 target/
 Cargo.lock
+**/*.rs.bk
+*.a
+*.dylib
+*.so
 
 # Swift / Xcode build artifacts
 .build/
 .swiftpm/
 apps/macos-swiftui/Libs/
+apps/macos-swiftui/Sources/Generated/
 *.xcodeproj
 *.xcworkspace
+xcuserdata/
 DerivedData/
+*.dSYM/
+*.dSYM
+*.app/
+
+# Logs & temporary files
+*.log
+*.tmp
+*.iconset/
+
+# Editor / IDE files
+.idea/
+.vscode/settings.json
+*.swp
+*~
 
 # macOS system files
 .DS_Store
-*.swp
-*~
+._*
 
 # Release distributions
 dist/
 *.dmg
+*.pkg
