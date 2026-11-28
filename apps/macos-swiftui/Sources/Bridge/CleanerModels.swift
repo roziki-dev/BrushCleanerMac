@@ -143,11 +143,11 @@ public enum ByteFormatter {
 
 public enum BrushAppInfo {
     public static var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.3"
     }
 
     public static var build: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "3"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "4"
     }
 
     public static var displayVersion: String {
@@ -173,7 +173,7 @@ public enum BrushAppInfo {
     }
 }
 
-public struct MemoryStats: Sendable {
+public struct MemoryStats: Codable, Sendable {
     public let totalBytes: UInt64
     public let usedBytes: UInt64
     public let availableBytes: UInt64
@@ -181,6 +181,16 @@ public struct MemoryStats: Sendable {
     public let wiredBytes: UInt64
     public let compressedBytes: UInt64
     public let inactiveBytes: UInt64
+
+    enum CodingKeys: String, CodingKey {
+        case totalBytes = "total_bytes"
+        case usedBytes = "used_bytes"
+        case availableBytes = "available_bytes"
+        case activeBytes = "active_bytes"
+        case wiredBytes = "wired_bytes"
+        case compressedBytes = "compressed_bytes"
+        case inactiveBytes = "inactive_bytes"
+    }
 
     public var usedRatio: Double {
         guard totalBytes > 0 else { return 0 }

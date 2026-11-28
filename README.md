@@ -1,7 +1,7 @@
 # BrushCleanerMac
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-0.1.2-purple.svg)]()
+[![Version](https://img.shields.io/badge/Version-0.1.3-purple.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-macOS%2013.0%2B-lightgrey.svg)](https://apple.com)
 [![Architecture](https://img.shields.io/badge/Architecture-Apple%20Silicon%20%26%20Intel-green.svg)]()
 
@@ -72,33 +72,42 @@ BrushCleanerMac/
 ├── rules/                              # Community TOML rules (jetbrains, docker, xcode, adobe, steam)
 ├── crates/
 │   ├── cleaner-core/                   # Pure Rust engine (scanner, plist, memory, FSEvents, trash, logger, rules)
-│   ├── cleaner-ffi/                    # UniFFI adapter for Swift bindings
+│   ├── cleaner-ffi/                    # C-ABI & UniFFI static library (`libcleaner_ffi.a`) linked into SwiftUI
 │   └── cleaner-cli/                    # CLI binary (`brush-cleaner`) using clap
 ├── apps/
 │   └── macos-swiftui/                  # Native macOS SwiftUI App (macOS 13+)
 │       ├── Package.swift
 │       └── Sources/
 │           ├── BrushCleanerApp.swift   # App entry point, AppDelegate & StatusBarController
-│           ├── Theme/Theme.swift       # Cosmic glassmorphism theme, SnowfallView & LoadingOverlay
-│           ├── Bridge/                 # CleanerBridge, CleanerModels & AppTrashWatcher
+│           ├── CCleanerFFI/            # C-ABI header & modulemap for static Rust linking
+│           ├── Localization/           # Multi-language support (AppLanguage & L10n constants: EN/ID/System)
+│           ├── Theme/Theme.swift       # Cosmic glassmorphism theme, SnowfallView, AppBrandIconView & LoadingOverlay
+│           ├── Bridge/                 # CleanerBridge (calls Rust FFI), CleanerModels & AppTrashWatcher
 │           ├── ViewModels/AppState.swift
 │           └── Views/                  # SmartCare, Memory, Junk, Uninstaller, Orphaned, Settings, MenuBar
 ├── scripts/
+│   ├── package_app.sh                  # Builds Rust static lib, packages BrushCleanerMac.app & .dmg
 │   └── build_universal.sh              # Universal binary (arm64 + x86_64) build script
 ├── Casks/
-│   └── brush-cleaner.rb                # Homebrew Cask formula template
+│   └── brush-cleaner.rb                # Homebrew Cask formula (auto-updated on v* tags)
 └── .github/workflows/
-    └── release.yml                     # GitHub Actions CI release workflow
+    └── release.yml                     # GitHub Actions CI build & release workflow
 ```
 
 ---
 
 ## Installation
 
+> **Zero external dependencies:** The Rust core engine (`libcleaner_ffi.a`) is statically compiled directly inside `BrushCleanerMac.app`. End users **do not** need to install Rust, Cargo, or the CLI separately.
+
 ### Option 1: Install via Homebrew (Recommended)
 ```bash
 brew tap roziki-dev/brushcleaner https://github.com/roziki-dev/BrushCleanerMac
 brew install --cask brush-cleaner --no-quarantine
+```
+To upgrade to the latest release:
+```bash
+brew update && brew upgrade --cask brush-cleaner --no-quarantine
 ```
 
 ### Option 2: Manual Install (`.dmg`)
@@ -120,11 +129,18 @@ brew install --cask brush-cleaner --no-quarantine
 - Rust toolchain (`cargo --version`, e.g. `brew install rust` or via `rustup`)
 
 ### Run the macOS SwiftUI App (Debug Mode)
+Because the SwiftUI app statically links the Rust `cleaner-ffi` library, build and stage `libcleaner_ffi.a` first (required once, and whenever you modify Rust code in `crates/`):
 ```bash
+# 1. Build Rust static library & copy it into apps/macos-swiftui/Libs/
+cargo build -p cleaner-ffi
+mkdir -p apps/macos-swiftui/Libs
+cp target/debug/libcleaner_ffi.a apps/macos-swiftui/Libs/
+
+# 2. Build & run the macOS SwiftUI app in debug mode
 cd apps/macos-swiftui
 swift run
 ```
-Or open directly in Xcode:
+Or open directly in Xcode after step 1:
 ```bash
 open apps/macos-swiftui/Package.swift
 ```
@@ -136,21 +152,25 @@ cargo build --workspace
 cargo test --workspace
 
 # Run CLI subcommands
+cargo run -p cleaner-cli -- smart-care
+cargo run -p cleaner-cli -- smart-care --clean
 cargo run -p cleaner-cli -- apps
 cargo run -p cleaner-cli -- memory --limit 15
 cargo run -p cleaner-cli -- free-memory
 cargo run -p cleaner-cli -- junk
 cargo run -p cleaner-cli -- clean-junk
 cargo run -p cleaner-cli -- orphaned
+cargo run -p cleaner-cli -- clean-orphaned
+cargo run -p cleaner-cli -- uninstall <app-name>
 cargo run -p cleaner-cli -- logs
 cargo run -p cleaner-cli -- logs --open
 cargo run -p cleaner-cli -- watch
 ```
 
-### Build Universal Binary Release
+### Package `.app` & `.dmg` Locally (Release)
 ```bash
-chmod +x scripts/build_universal.sh
-./scripts/build_universal.sh
+# Automatically builds Rust release static lib, SwiftUI release app, BrushCleanerMac.app & .dmg
+./scripts/package_app.sh 0.1.3
 ```
 
 ---

@@ -23,6 +23,19 @@ enum Commands {
         #[arg(short, long, default_value = "./rules")]
         rules_dir: String,
     },
+    /// Clean all orphaned leftovers safely using macOS Trash
+    CleanOrphaned {
+        #[arg(short, long, default_value = "./rules")]
+        rules_dir: String,
+    },
+    /// Run a complete Smart Care overview scan (apps, orphaned, junk, RAM)
+    SmartCare {
+        #[arg(short, long, default_value = "./rules")]
+        rules_dir: String,
+        /// Automatically clean safe junk & orphaned files
+        #[arg(long, default_value_t = false)]
+        clean: bool,
+    },
     /// Scan system and developer junk
     Junk,
     /// Clean developer and system junk safely using macOS Trash
@@ -143,6 +156,68 @@ fn main() {
                 }
             }
             println!("\nTotal reclaimable orphaned space: {}", format_bytes(grand_total));
+        }
+        Commands::CleanOrphaned { rules_dir } => {
+            println!("🧹 Cleaning orphaned leftovers (rules: {})...", rules_dir);
+            let rules = load_rules_from_dir(&rules_dir);
+            let orphaned = scan_orphaned_leftovers(&rules);
+            let paths: Vec<String> = orphaned
+                .into_iter()
+                .flat_map(|o| o.items.into_iter().map(|i| i.path))
+                .collect();
+            if paths.is_empty() {
+                println!("✅ No orphaned leftovers to clean.");
+            } else {
+                let res = safe_trash_many_with_op(&paths, "CLI Clean Orphaned");
+                println!(
+                    "✅ Moved {} orphaned item(s) to macOS Trash (freed {}).",
+                    res.success_count,
+                    format_bytes(res.freed_bytes)
+                );
+                println!("   Activity logged to: {}", get_log_file_path().display());
+            }
+        }
+        Commands::SmartCare { rules_dir, clean } => {
+            println!("⚡ Running Smart Care scan...\n");
+            let apps = scan_installed_apps();
+            let rules = load_rules_from_dir(&rules_dir);
+            let orphaned = scan_orphaned_leftovers(&rules);
+            let junk = scan_all_junk();
+            let mem = get_memory_stats();
+
+            let orphan_bytes: u64 = orphaned.iter().map(|o| o.total_bytes).sum();
+            let junk_bytes = junk.total_system_bytes + junk.total_dev_bytes;
+            let total_reclaimable = orphan_bytes + junk_bytes;
+
+            println!("📦 Installed Applications : {} ({} macOS protected)", apps.len(), apps.iter().filter(|a| a.is_protected).count());
+            println!("🧹 System & Dev Junk      : {}", format_bytes(junk_bytes));
+            println!("📂 Orphaned Residues      : {} ({} folders)", format_bytes(orphan_bytes), orphaned.len());
+            println!("🧠 Memory (RAM)           : {} used / {} available (Total {})", format_bytes(mem.used_bytes), format_bytes(mem.available_bytes), format_bytes(mem.total_bytes));
+            println!("✨ Total Reclaimable      : {}\n", format_bytes(total_reclaimable));
+
+            if clean {
+                let mut paths: Vec<String> = junk
+                    .system_junk
+                    .into_iter()
+                    .chain(junk.developer_junk.into_iter())
+                    .filter(|j| j.safety == SafetyLevel::Safe)
+                    .map(|j| j.path)
+                    .collect();
+                for o in orphaned {
+                    for item in o.items {
+                        paths.push(item.path);
+                    }
+                }
+                let res = safe_trash_many_with_op(&paths, "CLI Smart Care Clean");
+                println!(
+                    "✅ Smart Care moved {} item(s) to Trash, freed {}.",
+                    res.success_count,
+                    format_bytes(res.freed_bytes)
+                );
+                println!("   Activity logged to: {}", get_log_file_path().display());
+            } else {
+                println!("Tip: run `brush-cleaner smart-care --clean` to clean safe items automatically.");
+            }
         }
         Commands::Junk => {
             println!("🔍 Scanning system and developer junk...");

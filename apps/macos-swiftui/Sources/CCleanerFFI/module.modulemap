@@ -1,0 +1,4 @@
+module CCleanerFFI {
+    header "include/cleaner_ffi.h"
+    export *
+}

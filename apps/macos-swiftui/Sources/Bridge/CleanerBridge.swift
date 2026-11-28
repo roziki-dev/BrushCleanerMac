@@ -2,17 +2,43 @@ import Foundation
 import AppKit
 import Darwin
 import ServiceManagement
+import CCleanerFFI
 
+/// Swift bridge that delegates all core scanning, junk analysis, memory inspection,
+/// safe trashing, and activity logging directly to the statically linked Rust `cleaner-core` engine.
 public final class CleanerBridge: @unchecked Sendable {
     public static let shared = CleanerBridge()
 
+    private let decoder = JSONDecoder()
+    private let encoder = JSONEncoder()
+
     private init() {}
 
-    /// Check macOS Full Disk Access (TCC)
+    // MARK: - Rust FFI String Helper
+
+    private func takeRustString(_ ptr: UnsafeMutablePointer<CChar>?) -> String {
+        guard let ptr = ptr else { return "" }
+        defer { cleaner_free_string(ptr) }
+        return String(cString: ptr)
+    }
+
+    private var rulesDirectoryPath: String {
+        let candidates = [
+            "rules",
+            "../../rules",
+            Bundle.main.resourcePath.map { ($0 as NSString).appendingPathComponent("rules") } ?? ""
+        ]
+        for path in candidates where !path.isEmpty && FileManager.default.fileExists(atPath: path) {
+            return path
+        }
+        return ""
+    }
+
+    // MARK: - Permissions (Rust Core)
+
+    /// Check macOS Full Disk Access (TCC) via Rust cleaner-core
     public func checkFullDiskAccess() -> Bool {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let containers = home.appendingPathComponent("Library/Containers")
-        return (try? FileManager.default.contentsOfDirectory(atPath: containers.path)) != nil
+        cleaner_check_full_disk_access()
     }
 
     /// Open System Settings to Full Disk Access pane
@@ -22,213 +48,85 @@ public final class CleanerBridge: @unchecked Sendable {
         }
     }
 
-    /// Scan installed applications
+    // MARK: - App & Leftover Scanning (Rust Core)
+
+    /// Scan installed applications via Rust `cleaner_core::scan_installed_apps`
     public func scanInstalledApps() async -> [AppBundleInfo] {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                var results: [AppBundleInfo] = []
-                let searchPaths = [
-                    "/Applications",
-                    "/System/Applications",
-                    FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path
-                ]
-
-                for dir in searchPaths {
-                    guard let contents = try? FileManager.default.contentsOfDirectory(atPath: dir) else { continue }
-                    for item in contents where item.hasSuffix(".app") {
-                        let appUrl = URL(fileURLWithPath: dir).appendingPathComponent(item)
-                        let plistUrl = appUrl.appendingPathComponent("Contents/Info.plist")
-
-                        var bundleId = ""
-                        var appName = item.replacingOccurrences(of: ".app", with: "")
-                        var version: String? = nil
-
-                        if let data = try? Data(contentsOf: plistUrl),
-                           let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] {
-                            bundleId = plist["CFBundleIdentifier"] as? String ?? ""
-                            if let displayName = plist["CFBundleDisplayName"] as? String {
-                                appName = displayName
-                            } else if let bName = plist["CFBundleName"] as? String {
-                                appName = bName
-                            }
-                            version = (plist["CFBundleShortVersionString"] as? String) ?? (plist["CFBundleVersion"] as? String)
-                        }
-
-                        let isProtected = appUrl.path.hasPrefix("/System/")
-                            || bundleId.lowercased().hasPrefix("com.apple.")
-                            || appName == "BrushCleanerMac"
-
-                        results.append(AppBundleInfo(
-                            name: appName,
-                            bundleId: bundleId,
-                            version: version,
-                            iconPath: nil,
-                            appPath: appUrl.path,
-                            isProtected: isProtected
-                        ))
-                    }
-                }
-                continuation.resume(returning: results)
+                let json = self.takeRustString(cleaner_scan_installed_apps_json())
+                let apps = (try? self.decoder.decode([AppBundleInfo].self, from: Data(json.utf8))) ?? []
+                continuation.resume(returning: apps)
             }
         }
     }
 
-    /// Find leftovers for a specific app
+    /// Find leftovers for a specific app via Rust `cleaner_core::find_app_leftovers`
     public func findLeftovers(bundleId: String, appName: String, appPath: String?) async -> AppLeftover {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let home = FileManager.default.homeDirectoryForCurrentUser
-                let lib = home.appendingPathComponent("Library")
-                var items: [LeftoverItem] = []
-
-                let candidates: [(URL, String)] = [
-                    (lib.appendingPathComponent("Containers/\(bundleId)"), "Sandbox Container"),
-                    (lib.appendingPathComponent("Caches/\(bundleId)"), "Cache"),
-                    (lib.appendingPathComponent("Logs/\(bundleId)"), "Logs"),
-                    (lib.appendingPathComponent("Application Support/\(bundleId)"), "Application Support"),
-                    (lib.appendingPathComponent("Application Support/\(appName)"), "Application Support"),
-                    (lib.appendingPathComponent("Saved Application State/\(bundleId).savedState"), "Saved State"),
-                    (lib.appendingPathComponent("Preferences/\(bundleId).plist"), "Preferences"),
-                ]
-
-                if let appPath = appPath, FileManager.default.fileExists(atPath: appPath) {
-                    let size = self.calculateSize(at: URL(fileURLWithPath: appPath))
-                    items.append(LeftoverItem(path: appPath, sizeBytes: size, category: "Application Bundle"))
-                }
-
-                for (candUrl, category) in candidates {
-                    if FileManager.default.fileExists(atPath: candUrl.path) {
-                        let size = self.calculateSize(at: candUrl)
-                        items.append(LeftoverItem(path: candUrl.path, sizeBytes: size, category: category))
-                    }
-                }
-
-                let total = items.reduce(0) { $0 + $1.sizeBytes }
-                let leftover = AppLeftover(
-                    appName: appName,
-                    bundleId: bundleId,
-                    iconPath: nil,
-                    appPath: appPath,
-                    items: items,
-                    totalBytes: total,
-                    safety: .safe
-                )
-                continuation.resume(returning: leftover)
-            }
-        }
-    }
-
-    /// Scan orphaned leftovers (capped by total time budget so startup never stalls)
-    public func scanOrphaned(installedIds: Set<String>) async -> [AppLeftover] {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let home = FileManager.default.homeDirectoryForCurrentUser
-                let lib = home.appendingPathComponent("Library")
-                var orphaned: [AppLeftover] = []
-                let overallDeadline = CFAbsoluteTimeGetCurrent() + 2.5
-
-                let scanDirs = [
-                    (lib.appendingPathComponent("Containers"), "Sandbox Container"),
-                    (lib.appendingPathComponent("Caches"), "Cache"),
-                    (lib.appendingPathComponent("Saved Application State"), "Saved State")
-                ]
-
-                outer: for (dir, category) in scanDirs {
-                    guard let contents = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { continue }
-                    for name in contents {
-                        if CFAbsoluteTimeGetCurrent() > overallDeadline { break outer }
-                        let lower = name.lowercased()
-                        if lower.hasPrefix("com.apple.") || lower.hasPrefix("group.com.apple.") { continue }
-
-                        let isBundleFormat = lower.hasPrefix("com.") || lower.hasPrefix("io.") || lower.hasPrefix("org.")
-                        if isBundleFormat {
-                            let cleanId = lower
-                                .replacingOccurrences(of: ".savedstate", with: "")
-                                .replacingOccurrences(of: ".plist", with: "")
-
-                            if !installedIds.contains(cleanId) {
-                                let itemUrl = dir.appendingPathComponent(name)
-                                let size = self.calculateSize(at: itemUrl, maxDuration: 0.15)
-                                if size > 0 {
-                                    orphaned.append(AppLeftover(
-                                        appName: cleanId,
-                                        bundleId: cleanId,
-                                        iconPath: nil,
-                                        appPath: nil,
-                                        items: [LeftoverItem(path: itemUrl.path, sizeBytes: size, category: category)],
-                                        totalBytes: size,
-                                        safety: .review
-                                    ))
-                                }
+                let json = bundleId.withCString { bidPtr in
+                    appName.withCString { namePtr in
+                        (appPath ?? "").withCString { pathPtr in
+                            "".withCString { iconPtr in
+                                self.takeRustString(
+                                    cleaner_find_app_leftovers_json(bidPtr, namePtr, pathPtr, iconPtr)
+                                )
                             }
                         }
                     }
                 }
+                if let parsed = try? self.decoder.decode(AppLeftover.self, from: Data(json.utf8)) {
+                    continuation.resume(returning: parsed)
+                } else {
+                    continuation.resume(returning: AppLeftover(
+                        appName: appName,
+                        bundleId: bundleId,
+                        iconPath: nil,
+                        appPath: appPath,
+                        items: [],
+                        totalBytes: 0,
+                        safety: .safe
+                    ))
+                }
+            }
+        }
+    }
+
+    /// Scan orphaned leftovers + community TOML rules via Rust `cleaner_core::scan_orphaned_leftovers`
+    public func scanOrphaned(installedIds: Set<String>) async -> [AppLeftover] {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let rulesDir = self.rulesDirectoryPath
+                let json = rulesDir.withCString { ptr in
+                    self.takeRustString(cleaner_scan_orphaned_leftovers_json(ptr))
+                }
+                let orphaned = (try? self.decoder.decode([AppLeftover].self, from: Data(json.utf8))) ?? []
                 continuation.resume(returning: orphaned)
             }
         }
     }
 
-    /// Scan all system and developer junk
+    /// Scan all system and developer junk via Rust `cleaner_core::scan_all_junk`
     public func scanJunk() async -> JunkScanSummary {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let home = FileManager.default.homeDirectoryForCurrentUser
-                var sysItems: [JunkItem] = []
-                var devItems: [JunkItem] = []
-
-                // System Logs
-                let logs = home.appendingPathComponent("Library/Logs")
-                let logSize = self.calculateSize(at: logs)
-                if logSize > 0 {
-                    sysItems.append(JunkItem(
-                        name: "System & User Logs",
-                        path: logs.path,
-                        category: "System Logs",
-                        sizeBytes: logSize,
-                        description: "Old diagnostic and application runtime logs",
-                        safety: .safe
+                let json = self.takeRustString(cleaner_scan_all_junk_json())
+                if let summary = try? self.decoder.decode(JunkScanSummary.self, from: Data(json.utf8)) {
+                    continuation.resume(returning: summary)
+                } else {
+                    continuation.resume(returning: JunkScanSummary(
+                        systemJunk: [],
+                        developerJunk: [],
+                        totalSystemBytes: 0,
+                        totalDevBytes: 0
                     ))
                 }
-
-                // Developer targets
-                let devTargets: [(URL, String, String)] = [
-                    (home.appendingPathComponent("Library/Developer/Xcode/DerivedData"), "Xcode DerivedData", "Xcode build output and intermediate indices"),
-                    (home.appendingPathComponent("Library/Developer/CoreSimulator/Caches"), "iOS Simulator Caches", "CoreSimulator runtime cache files"),
-                    (home.appendingPathComponent("Library/Caches/Homebrew"), "Homebrew Cache", "Downloaded package bottles"),
-                    (home.appendingPathComponent(".cargo/registry/cache"), "Cargo Registry Cache", "Cached Rust crate archives"),
-                    (home.appendingPathComponent(".gradle/caches"), "Gradle Build Cache", "Downloaded Java dependencies and tasks"),
-                    (home.appendingPathComponent(".npm/_cacache"), "npm Cache", "npm package tarballs")
-                ]
-
-                for (url, name, desc) in devTargets {
-                    if FileManager.default.fileExists(atPath: url.path) {
-                        let size = self.calculateSize(at: url)
-                        if size > 0 {
-                            devItems.append(JunkItem(
-                                name: name,
-                                path: url.path,
-                                category: "Developer Junk",
-                                sizeBytes: size,
-                                description: desc,
-                                safety: .safe
-                            ))
-                        }
-                    }
-                }
-
-                let totalSys = sysItems.reduce(0) { $0 + $1.sizeBytes }
-                let totalDev = devItems.reduce(0) { $0 + $1.sizeBytes }
-
-                continuation.resume(returning: JunkScanSummary(
-                    systemJunk: sysItems,
-                    developerJunk: devItems,
-                    totalSystemBytes: totalSys,
-                    totalDevBytes: totalDev
-                ))
             }
         }
     }
+
+    // MARK: - Safe Trashing & Admin Auth Fallback (Rust Core + macOS Admin Auth)
 
     /// Gracefully quit a running app by bundle identifier before uninstalling it
     public func quitRunningApp(bundleId: String) async {
@@ -246,49 +144,41 @@ public final class CleanerBridge: @unchecked Sendable {
         }
     }
 
-    /// Move paths to macOS Trash safely, with automatic macOS Admin Auth fallback for root-owned /Applications bundles.
-    /// Records every deleted item into activity.log.
+    /// Move paths to macOS Trash via Rust `cleaner_core::safe_trash_many_with_op`,
+    /// with automatic macOS Admin Auth fallback for root-owned /Applications bundles.
     public func safeTrashPaths(_ paths: [String], operation: String = "App Cleanup") async -> CleanResult {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                var successCount: UInt64 = 0
-                var freedBytes: UInt64 = 0
-                var pendingAdminItems: [(path: String, size: UInt64, error: String)] = []
-                var failedPaths: [String] = []
+                let pathsJson = (try? String(data: self.encoder.encode(paths), encoding: .utf8)) ?? "[]"
 
-                self.logActivity(level: "START", message: "Starting operation '\(operation)' on \(paths.count) item(s)")
-
-                // Pass 1: Standard user-level macOS Trash
-                for path in paths {
-                    let url = URL(fileURLWithPath: path)
-                    guard FileManager.default.fileExists(atPath: path) else { continue }
-                    let size = self.calculateSize(at: url, maxDuration: 0.4)
-                    do {
-                        try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-                        successCount += 1
-                        freedBytes += size
-                        self.logDeletion(operation: operation, path: path, sizeBytes: size, success: true, error: nil)
-                    } catch {
-                        pendingAdminItems.append((path: path, size: size, error: error.localizedDescription))
+                // Pass 1: Execute Rust safe trash (uses `trash` crate + logs every item to activity.log)
+                let rawResult = pathsJson.withCString { pPtr in
+                    operation.withCString { opPtr in
+                        self.takeRustString(cleaner_safe_trash_paths_json(pPtr, opPtr))
                     }
                 }
 
-                // Pass 2: If any items failed (e.g., root-owned /Applications/*.app), prompt macOS Admin Auth once to move safely to ~/.Trash
-                if !pendingAdminItems.isEmpty {
+                let rustRes = (try? self.decoder.decode(CleanResult.self, from: Data(rawResult.utf8)))
+                    ?? CleanResult(successCount: 0, freedBytes: 0, failedPaths: paths)
+
+                var successCount = rustRes.successCount
+                let freedBytes = rustRes.freedBytes
+                var finalFailedPaths: [String] = []
+
+                // Pass 2: If Rust failed on root-owned /Applications/*.app, prompt macOS Admin Auth once to move safely to ~/.Trash
+                let pendingAdminPaths = rustRes.failedPaths.filter { FileManager.default.fileExists(atPath: $0) }
+                if !pendingAdminPaths.isEmpty {
                     let trashDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash").path
                     let timestamp = Int(Date().timeIntervalSince1970)
 
                     var shellCommands: [String] = []
-                    for (idx, item) in pendingAdminItems.enumerated() {
-                        let baseName = URL(fileURLWithPath: item.path).lastPathComponent
+                    for (idx, path) in pendingAdminPaths.enumerated() {
+                        let baseName = URL(fileURLWithPath: path).lastPathComponent
                         let destBase = (trashDir as NSString).appendingPathComponent(baseName)
                         let destPath = FileManager.default.fileExists(atPath: destBase)
                             ? (trashDir as NSString).appendingPathComponent("\(timestamp)_\(idx)_\(baseName)")
                             : destBase
-
-                        let srcEsc = self.shellQuote(item.path)
-                        let dstEsc = self.shellQuote(destPath)
-                        shellCommands.append("mv -f \(srcEsc) \(dstEsc)")
+                        shellCommands.append("mv -f \(self.shellQuote(path)) \(self.shellQuote(destPath))")
                     }
 
                     let combinedShell = shellCommands.joined(separator: " ; ")
@@ -313,26 +203,21 @@ public final class CleanerBridge: @unchecked Sendable {
                         osaErrorText = error.localizedDescription
                     }
 
-                    // Verify which items were successfully moved to Trash
-                    for item in pendingAdminItems {
-                        if !FileManager.default.fileExists(atPath: item.path) {
+                    for path in pendingAdminPaths {
+                        if !FileManager.default.fileExists(atPath: path) {
                             successCount += 1
-                            freedBytes += item.size
-                            self.logDeletion(operation: "\(operation) [Admin]", path: item.path, sizeBytes: item.size, success: true, error: nil)
+                            self.logDeletion(operation: "\(operation) [Admin]", path: path, sizeBytes: 0, success: true, error: nil)
                         } else {
-                            failedPaths.append(item.path)
-                            let reason = osaErrorText.isEmpty ? item.error : osaErrorText
-                            self.logDeletion(operation: operation, path: item.path, sizeBytes: item.size, success: false, error: reason)
+                            finalFailedPaths.append(path)
+                            self.logDeletion(operation: operation, path: path, sizeBytes: 0, success: false, error: osaErrorText)
                         }
                     }
                 }
 
-                self.logActivity(level: "COMPLETE", message: "Finished '\(operation)': \(successCount) items moved to Trash, freed \(ByteFormatter.format(freedBytes)), \(failedPaths.count) failed")
-
                 continuation.resume(returning: CleanResult(
                     successCount: successCount,
                     freedBytes: freedBytes,
-                    failedPaths: failedPaths
+                    failedPaths: finalFailedPaths
                 ))
             }
         }
@@ -342,42 +227,28 @@ public final class CleanerBridge: @unchecked Sendable {
         "'" + str.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    /// Primary activity log file path: ~/Library/Logs/BrushCleanerMac/activity.log
+    // MARK: - Activity Logging (Rust Core)
+
+    /// Primary activity log file path from Rust `cleaner_core::get_log_file_path`
     public var logFileURL: URL {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let logsDir = home.appendingPathComponent("Library/Logs/BrushCleanerMac")
-        try? FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
-        return logsDir.appendingPathComponent("activity.log")
+        let path = takeRustString(cleaner_get_log_file_path())
+        return URL(fileURLWithPath: path)
     }
 
-    /// Log file deletion activity with date/time, operation, file path, size, and status
     public func logDeletion(operation: String, path: String, sizeBytes: UInt64, success: Bool, error: String?) {
-        let timestamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate, .withTime, .withSpaceBetweenDateAndTime])
-        let sizeStr = ByteFormatter.format(sizeBytes)
-        let statusStr = success ? "Moved to macOS Trash" : "FAILED - \(error ?? "Unknown error")"
-        let line = "[\(timestamp)] [DELETED] Operation: \(operation) | Path: \(path) | Size: \(sizeStr) | Status: \(statusStr)\n"
-
-        appendLogLine(line)
-    }
-
-    /// General activity logging
-    public func logActivity(level: String, message: String) {
-        let timestamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate, .withTime, .withSpaceBetweenDateAndTime])
-        let line = "[\(timestamp)] [\(level)] \(message)\n"
-        appendLogLine(line)
-    }
-
-    private func appendLogLine(_ line: String) {
-        let url = logFileURL
-        if let data = line.data(using: .utf8) {
-            if FileManager.default.fileExists(atPath: url.path) {
-                if let fileHandle = try? FileHandle(forWritingTo: url) {
-                    fileHandle.seekToEndOfFile()
-                    fileHandle.write(data)
-                    fileHandle.closeFile()
+        operation.withCString { opPtr in
+            path.withCString { pathPtr in
+                (error ?? "").withCString { errPtr in
+                    cleaner_log_deletion(opPtr, pathPtr, sizeBytes, success, errPtr)
                 }
-            } else {
-                try? data.write(to: url, options: .atomic)
+            }
+        }
+    }
+
+    public func logActivity(level: String, message: String) {
+        level.withCString { lvlPtr in
+            message.withCString { msgPtr in
+                cleaner_log_activity(lvlPtr, msgPtr)
             }
         }
     }
@@ -391,60 +262,45 @@ public final class CleanerBridge: @unchecked Sendable {
         NSWorkspace.shared.open(url)
     }
 
-    // MARK: - Memory & Process Management
+    // MARK: - Memory & Process Management (Rust Core + AppKit Metadata)
 
-    /// Read live macOS physical & virtual memory statistics via Darwin host_statistics64
+    private struct RustProcessInfo: Decodable {
+        let pid: Int32
+        let name: String
+        let command: String
+        let memory_bytes: UInt64
+        let cpu_percent: Double
+        let is_protected: Bool
+    }
+
+    private struct RustMemoryFreeResult: Decodable {
+        let before_available_bytes: UInt64
+        let after_available_bytes: UInt64
+        let freed_bytes: UInt64
+        let closed_pids: [Int32]
+    }
+
+    /// Read live macOS physical & virtual memory statistics via Rust `cleaner_core::get_memory_stats`
     public func getMemoryStats() -> MemoryStats {
-        let totalBytes = ProcessInfo.processInfo.physicalMemory
-        var pageSize: vm_size_t = 0
-        host_page_size(mach_host_self(), &pageSize)
-        let page = UInt64(pageSize)
-
-        var vmStats = vm_statistics64()
-        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride)
-
-        let result = withUnsafeMutablePointer(to: &vmStats) { ptr in
-            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { intPtr in
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, intPtr, &count)
-            }
+        let json = takeRustString(cleaner_get_memory_stats_json())
+        if let stats = try? decoder.decode(MemoryStats.self, from: Data(json.utf8)) {
+            return stats
         }
-
-        guard result == KERN_SUCCESS else {
-            return MemoryStats(
-                totalBytes: totalBytes,
-                usedBytes: 0,
-                availableBytes: totalBytes,
-                activeBytes: 0,
-                wiredBytes: 0,
-                compressedBytes: 0,
-                inactiveBytes: 0
-            )
-        }
-
-        let active = UInt64(vmStats.active_count) * page
-        let wired = UInt64(vmStats.wire_count) * page
-        let compressed = UInt64(vmStats.compressor_page_count) * page
-        let inactive = UInt64(vmStats.inactive_count) * page
-        let free = UInt64(vmStats.free_count) * page
-        let speculative = UInt64(vmStats.speculative_count) * page
-
-        let used = min(totalBytes, active + wired + compressed)
-        let available = min(totalBytes, free + inactive + speculative)
-
+        let total = ProcessInfo.processInfo.physicalMemory
         return MemoryStats(
-            totalBytes: totalBytes,
-            usedBytes: used,
-            availableBytes: available,
-            activeBytes: active,
-            wiredBytes: wired,
-            compressedBytes: compressed,
-            inactiveBytes: inactive
+            totalBytes: total,
+            usedBytes: 0,
+            availableBytes: total,
+            activeBytes: 0,
+            wiredBytes: 0,
+            compressedBytes: 0,
+            inactiveBytes: 0
         )
     }
 
-    /// Fetch top memory-consuming processes on macOS, enriched with NSWorkspace app metadata
+    /// Fetch top memory-consuming processes via Rust `cleaner_core::get_top_memory_processes`,
+    /// enriched with NSWorkspace app icons/names on MainActor
     public func getTopMemoryProcesses(limit: Int = 25) async -> [RunningProcessInfo] {
-        // Safely collect NSWorkspace app metadata on the MainActor (AppKit requirement)
         let appMetadata: [Int32: (name: String?, bundlePath: String?, isRegular: Bool)] = await MainActor.run {
             var map: [Int32: (name: String?, bundlePath: String?, isRegular: Bool)] = [:]
             for app in NSWorkspace.shared.runningApplications {
@@ -459,151 +315,64 @@ public final class CleanerBridge: @unchecked Sendable {
 
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let protectedNames: Set<String> = [
-                    "kernel_task", "launchd", "WindowServer", "Finder", "Dock",
-                    "SystemUIServer", "loginwindow", "mds", "mds_stores", "coreaudiod",
-                    "BrushCleanerMac", "ControlCenter", "NotificationCenter"
-                ]
+                let json = self.takeRustString(cleaner_get_top_memory_processes_json(UInt32(limit)))
+                let rustProcs = (try? self.decoder.decode([RustProcessInfo].self, from: Data(json.utf8))) ?? []
 
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: "/bin/ps")
-                process.arguments = ["-axm", "-o", "pid=,rss=,pcpu=,comm="]
-
-                let pipe = Pipe()
-                process.standardOutput = pipe
-                process.standardError = FileHandle.nullDevice
-
-                var results: [RunningProcessInfo] = []
-                do {
-                    try process.run()
-                    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                    process.waitUntilExit()
-
-                    if let output = String(data: data, encoding: .utf8) {
-                        for line in output.split(separator: "\n") {
-                            let trimmed = line.trimmingCharacters(in: .whitespaces)
-                            if trimmed.isEmpty { continue }
-
-                            let parts = trimmed.split(maxSplits: 3, omittingEmptySubsequences: true, whereSeparator: { $0.isWhitespace })
-                            guard parts.count >= 4,
-                                  let pid = Int32(parts[0]),
-                                  let rssKB = UInt64(parts[1]) else { continue }
-
-                            let cpu = Double(parts[2].replacingOccurrences(of: ",", with: ".")) ?? 0.0
-                            let commPath = String(parts[3])
-                            let memBytes = rssKB * 1024
-                            if memBytes < 10 * 1024 * 1024 { continue } // Skip tiny <10MB processes
-
-                            let meta = appMetadata[pid]
-                            let baseName = meta?.name
-                                ?? URL(fileURLWithPath: commPath).lastPathComponent
-
-                            let isProtected = protectedNames.contains(baseName)
-                                || pid <= 1
-                                || pid == ProcessInfo.processInfo.processIdentifier
-                                || commPath.hasPrefix("/System/Library/")
-                                || commPath.hasPrefix("/usr/libexec/")
-                                || commPath.hasPrefix("/usr/sbin/")
-
-                            let isUserApp = (meta?.isRegular == true)
-                                || commPath.contains(".app/")
-
-                            results.append(RunningProcessInfo(
-                                pid: pid,
-                                name: baseName,
-                                bundlePath: meta?.bundlePath,
-                                memoryBytes: memBytes,
-                                cpuPercent: cpu,
-                                isUserApp: isUserApp,
-                                isProtected: isProtected
-                            ))
-
-                            if results.count >= limit { break }
-                        }
-                    }
-                } catch {
-                    self.logActivity(level: "ERROR", message: "Failed to list processes: \(error.localizedDescription)")
+                let mapped = rustProcs.map { p -> RunningProcessInfo in
+                    let meta = appMetadata[p.pid]
+                    return RunningProcessInfo(
+                        pid: p.pid,
+                        name: meta?.name ?? p.name,
+                        bundlePath: meta?.bundlePath,
+                        memoryBytes: p.memory_bytes,
+                        cpuPercent: p.cpu_percent,
+                        isUserApp: (meta?.isRegular == true) || p.command.contains(".app/"),
+                        isProtected: p.is_protected
+                    )
                 }
-
-                continuation.resume(returning: results)
+                continuation.resume(returning: mapped)
             }
         }
     }
 
-    /// Gracefully terminate a user application or process to reclaim RAM, logging to activity.log
-    public func terminateProcess(_ proc: RunningProcessInfo) async -> Bool {
-        guard !proc.isProtected else { return false }
+    /// Free up RAM and optionally close selected heavy processes via Rust `cleaner_core::free_up_memory`
+    public func freeUpMemory(processesToClose: [RunningProcessInfo] = []) async -> MemoryFreeResult {
+        // Gracefully ask GUI apps to terminate via AppKit first
+        let pids = processesToClose.filter { !$0.isProtected }.map { $0.pid }
+        if !pids.isEmpty {
+            await MainActor.run {
+                for pid in pids {
+                    if let app = NSRunningApplication(processIdentifier: pid) {
+                        app.terminate()
+                    }
+                }
+            }
+        }
 
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                var terminated = false
-
-                if let app = NSRunningApplication(processIdentifier: proc.pid) {
-                    terminated = app.terminate()
+                let pidsJson = (try? String(data: self.encoder.encode(pids), encoding: .utf8)) ?? "[]"
+                let raw = pidsJson.withCString { ptr in
+                    self.takeRustString(cleaner_free_up_memory_json(ptr))
                 }
-
-                if !terminated {
-                    terminated = (kill(proc.pid, SIGTERM) == 0)
+                if let rustRes = try? self.decoder.decode(RustMemoryFreeResult.self, from: Data(raw.utf8)) {
+                    continuation.resume(returning: MemoryFreeResult(
+                        beforeAvailableBytes: rustRes.before_available_bytes,
+                        afterAvailableBytes: rustRes.after_available_bytes,
+                        freedBytes: rustRes.freed_bytes,
+                        closedProcessesCount: rustRes.closed_pids.count
+                    ))
+                } else {
+                    let current = self.getMemoryStats()
+                    continuation.resume(returning: MemoryFreeResult(
+                        beforeAvailableBytes: current.availableBytes,
+                        afterAvailableBytes: current.availableBytes,
+                        freedBytes: 0,
+                        closedProcessesCount: 0
+                    ))
                 }
-
-                let status = terminated ? "Terminated cleanly" : "Failed to terminate"
-                self.logActivity(
-                    level: "MEMORY",
-                    message: "Process: \(proc.name) (PID \(proc.pid)) | Memory: \(proc.formattedMemory) | Status: \(status)"
-                )
-
-                continuation.resume(returning: terminated)
             }
         }
-    }
-
-    /// Free up inactive/purgeable RAM and optionally close selected heavy processes
-    public func freeUpMemory(processesToClose: [RunningProcessInfo] = []) async -> MemoryFreeResult {
-        let beforeStats = getMemoryStats()
-
-        var closedCount = 0
-        for proc in processesToClose where !proc.isProtected {
-            if await terminateProcess(proc) {
-                closedCount += 1
-            }
-        }
-
-        // Perform a safe, brief user-space memory pressure & cache trim pass
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            DispatchQueue.global(qos: .userInitiated).async {
-                // Attempt macOS `purge` if user has privileges (silently ignored if non-root)
-                let purgeProc = Process()
-                purgeProc.executableURL = URL(fileURLWithPath: "/usr/sbin/purge")
-                purgeProc.standardOutput = FileHandle.nullDevice
-                purgeProc.standardError = FileHandle.nullDevice
-                try? purgeProc.run()
-                purgeProc.waitUntilExit()
-
-                // Release local URLCache / autorelease pools and give macOS VM compressor a moment to settle
-                URLCache.shared.removeAllCachedResponses()
-                Thread.sleep(forTimeInterval: 0.45)
-                continuation.resume()
-            }
-        }
-
-        let afterStats = getMemoryStats()
-        let deltaAvail = afterStats.availableBytes > beforeStats.availableBytes
-            ? afterStats.availableBytes - beforeStats.availableBytes
-            : 0
-        let estimatedFromClosed = processesToClose.reduce(UInt64(0)) { $0 + $1.memoryBytes }
-        let freedBytes = max(deltaAvail, closedCount > 0 ? estimatedFromClosed : deltaAvail)
-
-        logActivity(
-            level: "MEMORY",
-            message: "Free Up RAM completed | Closed \(closedCount) process(es) | Freed: \(ByteFormatter.format(freedBytes)) | Available RAM: \(afterStats.formattedAvailable)"
-        )
-
-        return MemoryFreeResult(
-            beforeAvailableBytes: beforeStats.availableBytes,
-            afterAvailableBytes: afterStats.availableBytes,
-            freedBytes: freedBytes,
-            closedProcessesCount: closedCount
-        )
     }
 
     // MARK: - Auto Startup (Launch at Login via SMAppService / LaunchAgent)
@@ -617,7 +386,6 @@ public final class CleanerBridge: @unchecked Sendable {
         Bundle.main.bundleURL.pathExtension.lowercased() == "app" && Bundle.main.bundleIdentifier != nil
     }
 
-    /// Check real macOS auto-startup state (SMAppService for .app bundles, LaunchAgent plist for bare binaries)
     public func getLaunchAtLoginStatus() -> (enabled: Bool, detail: String) {
         if isRunningAsAppBundle, SMAppService.mainApp.status == .enabled {
             return (true, "Active via macOS Login Items (SMAppService)")
@@ -628,12 +396,10 @@ public final class CleanerBridge: @unchecked Sendable {
         return (false, "Disabled")
     }
 
-    /// Enable or disable macOS auto startup cleanly
     public func setLaunchAtLogin(_ enabled: Bool) -> (enabled: Bool, detail: String) {
         let fm = FileManager.default
 
         if enabled {
-            // 1. Prefer native SMAppService only when running inside a real .app bundle
             if isRunningAsAppBundle {
                 do {
                     try SMAppService.mainApp.register()
@@ -644,7 +410,6 @@ public final class CleanerBridge: @unchecked Sendable {
                 }
             }
 
-            // 2. Fallback: write standard user LaunchAgent plist for bare SwiftPM or direct binaries
             let execPath = Bundle.main.executablePath ?? ProcessInfo.processInfo.arguments.first ?? ""
             guard !execPath.isEmpty else {
                 return (false, "Failed: could not resolve executable path")
@@ -670,7 +435,6 @@ public final class CleanerBridge: @unchecked Sendable {
                 return (false, "Failed: \(error.localizedDescription)")
             }
         } else {
-            // Disable both SMAppService (if .app bundle) and LaunchAgent plist if present
             if isRunningAsAppBundle {
                 try? SMAppService.mainApp.unregister()
             }
@@ -680,59 +444,5 @@ public final class CleanerBridge: @unchecked Sendable {
             logActivity(level: "SETTINGS", message: "Auto Startup disabled")
             return (false, "Disabled")
         }
-    }
-
-    private func calculateSize(at url: URL, maxDuration: TimeInterval = 0.6) -> UInt64 {
-        var size: UInt64 = 0
-        let fm = FileManager.default
-        var isDir: ObjCBool = false
-
-        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
-
-        // Never follow top-level symlinks
-        if let vals = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .fileSizeKey]),
-           vals.isSymbolicLink == true {
-            return UInt64(vals.fileSize ?? 0)
-        }
-
-        if !isDir.boolValue {
-            let attrs = try? fm.attributesOfItem(atPath: url.path)
-            return (attrs?[.size] as? NSNumber)?.uint64Value ?? 0
-        }
-
-        let startTime = CFAbsoluteTimeGetCurrent()
-        let keys: [URLResourceKey] = [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey]
-        var visitedCount = 0
-
-        if let enumerator = fm.enumerator(
-            at: url,
-            includingPropertiesForKeys: keys,
-            options: [.skipsPackageDescendants]
-        ) {
-            for case let fileURL as URL in enumerator {
-                visitedCount += 1
-                // Periodically enforce time budget so huge folders/network mounts never hang UI
-                if visitedCount & 255 == 0 {
-                    if CFAbsoluteTimeGetCurrent() - startTime > maxDuration {
-                        break
-                    }
-                }
-
-                guard let resourceValues = try? fileURL.resourceValues(forKeys: Set(keys)) else {
-                    continue
-                }
-
-                // Skip symlinks (macOS Containers have symlinks to ~/Desktop, ~/Documents, iCloud, etc.)
-                if resourceValues.isSymbolicLink == true {
-                    enumerator.skipDescendants()
-                    continue
-                }
-
-                if resourceValues.isRegularFile == true {
-                    size += UInt64(resourceValues.fileSize ?? 0)
-                }
-            }
-        }
-        return size
     }
 }
