@@ -58,6 +58,36 @@ public struct AppUninstallerSection: View {
             .padding(.horizontal, 24)
             .padding(.top, 22)
 
+            if let fb = state.uninstallFeedback {
+                HStack(spacing: 10) {
+                    Image(systemName: fb.success ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundColor(fb.success ? Color(red: 0.20, green: 0.85, blue: 0.58) : .orange)
+                    Text(fb.message)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Button {
+                        state.uninstallFeedback = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(BrushTheme.mutedText)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill((fb.success ? Color.green : Color.orange).opacity(0.16))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder((fb.success ? Color.green : Color.orange).opacity(0.35), lineWidth: 1)
+                )
+                .padding(.horizontal, 24)
+            }
+
             // Split Cards
             HStack(spacing: 14) {
                 // Left: Application List Card

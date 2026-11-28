@@ -77,6 +77,7 @@ public final class AppState: ObservableObject {
     @Published public var selectedAppInfo: AppBundleInfo? = nil
     @Published public var selectedLeftoverPaths: Set<String> = []
     @Published public var isLoadingAppLeftover: Bool = false
+    @Published public var uninstallFeedback: (success: Bool, message: String)? = nil
 
     private var leftoverCache: [String: AppLeftover] = [:]
     private var appSelectionTask: Task<Void, Never>? = nil
@@ -359,6 +360,7 @@ public final class AppState: ObservableObject {
         guard let leftover = selectedAppLeftover else { return }
         if let app = selectedAppInfo, app.isProtected {
             statusMessage = "Blocked: \(app.name) is a protected macOS built-in application."
+            uninstallFeedback = (false, "\(app.name) is a protected macOS built-in application.")
             CleanerBridge.shared.logActivity(level: "PROTECTED", message: "Blocked uninstall attempt for macOS built-in app: \(app.name) (\(app.bundleId))")
             return
         }
@@ -366,14 +368,33 @@ public final class AppState: ObservableObject {
         guard !paths.isEmpty else { return }
 
         isCleaning = true
-        statusMessage = "Moving \(leftover.appName) files to Trash..."
-        let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "App Leftovers (\(leftover.appName))")
+        uninstallFeedback = nil
+        statusMessage = "Quitting \(leftover.appName) & moving files to Trash..."
+
+        // 1. Gracefully quit target app if currently running
+        await CleanerBridge.shared.quitRunningApp(bundleId: leftover.bundleId)
+
+        // 2. Move selected app & leftover items safely to macOS Trash (with Admin Auth fallback if needed)
+        let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Uninstall (\(leftover.appName))")
         self.lastCleanResult = res
-        self.selectedAppLeftover = nil
-        self.selectedAppInfo = nil
         isCleaning = false
+
+        if res.failedPaths.isEmpty && res.successCount > 0 {
+            self.selectedAppLeftover = nil
+            self.selectedAppInfo = nil
+            self.selectedLeftoverPaths.removeAll()
+            self.uninstallFeedback = (true, "Uninstalled \(leftover.appName) — moved \(res.successCount) item(s) (\(res.formattedFreed)) to Trash.")
+        } else if res.successCount > 0 {
+            self.uninstallFeedback = (false, "Partially uninstalled \(leftover.appName): \(res.successCount) moved to Trash, \(res.failedPaths.count) failed (check Activity Log).")
+        } else {
+            self.uninstallFeedback = (false, "Could not uninstall \(leftover.appName). Admin authorization or App Management permission may be required (check Activity Log).")
+        }
+
         await scanAll()
         self.lastCleanResult = res
+        if let fb = self.uninstallFeedback {
+            self.statusMessage = fb.message
+        }
     }
 
     public func cleanLeftovers(_ leftover: AppLeftover) async {

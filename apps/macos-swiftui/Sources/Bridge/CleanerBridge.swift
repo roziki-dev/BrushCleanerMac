@@ -230,27 +230,100 @@ public final class CleanerBridge: @unchecked Sendable {
         }
     }
 
-    /// Move paths to macOS Trash safely, recording every deleted item into the activity log file
+    /// Gracefully quit a running app by bundle identifier before uninstalling it
+    public func quitRunningApp(bundleId: String) async {
+        guard !bundleId.isEmpty else { return }
+        let hadRunning: Bool = await MainActor.run {
+            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
+            guard !apps.isEmpty else { return false }
+            for app in apps {
+                app.terminate()
+            }
+            return true
+        }
+        if hadRunning {
+            try? await Task.sleep(nanoseconds: 800_000_000)
+        }
+    }
+
+    /// Move paths to macOS Trash safely, with automatic macOS Admin Auth fallback for root-owned /Applications bundles.
+    /// Records every deleted item into activity.log.
     public func safeTrashPaths(_ paths: [String], operation: String = "App Cleanup") async -> CleanResult {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 var successCount: UInt64 = 0
                 var freedBytes: UInt64 = 0
+                var pendingAdminItems: [(path: String, size: UInt64, error: String)] = []
                 var failedPaths: [String] = []
 
                 self.logActivity(level: "START", message: "Starting operation '\(operation)' on \(paths.count) item(s)")
 
+                // Pass 1: Standard user-level macOS Trash
                 for path in paths {
                     let url = URL(fileURLWithPath: path)
-                    let size = self.calculateSize(at: url)
+                    guard FileManager.default.fileExists(atPath: path) else { continue }
+                    let size = self.calculateSize(at: url, maxDuration: 0.4)
                     do {
                         try FileManager.default.trashItem(at: url, resultingItemURL: nil)
                         successCount += 1
                         freedBytes += size
                         self.logDeletion(operation: operation, path: path, sizeBytes: size, success: true, error: nil)
                     } catch {
-                        failedPaths.append(path)
-                        self.logDeletion(operation: operation, path: path, sizeBytes: size, success: false, error: error.localizedDescription)
+                        pendingAdminItems.append((path: path, size: size, error: error.localizedDescription))
+                    }
+                }
+
+                // Pass 2: If any items failed (e.g., root-owned /Applications/*.app), prompt macOS Admin Auth once to move safely to ~/.Trash
+                if !pendingAdminItems.isEmpty {
+                    let trashDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash").path
+                    let timestamp = Int(Date().timeIntervalSince1970)
+
+                    var shellCommands: [String] = []
+                    for (idx, item) in pendingAdminItems.enumerated() {
+                        let baseName = URL(fileURLWithPath: item.path).lastPathComponent
+                        let destBase = (trashDir as NSString).appendingPathComponent(baseName)
+                        let destPath = FileManager.default.fileExists(atPath: destBase)
+                            ? (trashDir as NSString).appendingPathComponent("\(timestamp)_\(idx)_\(baseName)")
+                            : destBase
+
+                        let srcEsc = self.shellQuote(item.path)
+                        let dstEsc = self.shellQuote(destPath)
+                        shellCommands.append("mv -f \(srcEsc) \(dstEsc)")
+                    }
+
+                    let combinedShell = shellCommands.joined(separator: " ; ")
+                    let appleScriptEscaped = combinedShell
+                        .replacingOccurrences(of: "\\", with: "\\\\")
+                        .replacingOccurrences(of: "\"", with: "\\\"")
+
+                    let osa = Process()
+                    osa.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                    osa.arguments = ["-e", "do shell script \"\(appleScriptEscaped)\" with administrator privileges"]
+                    let errPipe = Pipe()
+                    osa.standardError = errPipe
+                    osa.standardOutput = FileHandle.nullDevice
+
+                    var osaErrorText = ""
+                    do {
+                        try osa.run()
+                        osa.waitUntilExit()
+                        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                        osaErrorText = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    } catch {
+                        osaErrorText = error.localizedDescription
+                    }
+
+                    // Verify which items were successfully moved to Trash
+                    for item in pendingAdminItems {
+                        if !FileManager.default.fileExists(atPath: item.path) {
+                            successCount += 1
+                            freedBytes += item.size
+                            self.logDeletion(operation: "\(operation) [Admin]", path: item.path, sizeBytes: item.size, success: true, error: nil)
+                        } else {
+                            failedPaths.append(item.path)
+                            let reason = osaErrorText.isEmpty ? item.error : osaErrorText
+                            self.logDeletion(operation: operation, path: item.path, sizeBytes: item.size, success: false, error: reason)
+                        }
                     }
                 }
 
@@ -263,6 +336,10 @@ public final class CleanerBridge: @unchecked Sendable {
                 ))
             }
         }
+    }
+
+    private func shellQuote(_ str: String) -> String {
+        "'" + str.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// Primary activity log file path: ~/Library/Logs/BrushCleanerMac/activity.log
