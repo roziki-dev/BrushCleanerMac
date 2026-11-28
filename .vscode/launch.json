@@ -1,0 +1,24 @@
+{
+  "configurations": [
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:BrushCleanerMac}/apps/macos-swiftui",
+      "name": "Debug BrushCleanerMac (apps/macos-swiftui)",
+      "target": "BrushCleanerMac",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug BrushCleanerMac (apps/macos-swiftui)"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:BrushCleanerMac}/apps/macos-swiftui",
+      "name": "Release BrushCleanerMac (apps/macos-swiftui)",
+      "target": "BrushCleanerMac",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release BrushCleanerMac (apps/macos-swiftui)"
+    }
+  ]
+}

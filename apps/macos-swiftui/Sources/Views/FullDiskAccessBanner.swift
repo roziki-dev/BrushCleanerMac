@@ -13,22 +13,22 @@ public struct FullDiskAccessBanner: View {
                 )
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Full Disk Access Recommended")
+                    Text(L10n.Common.fdaBannerTitle(state.lang))
                         .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                         .foregroundColor(.white)
-                    Text("Grant Full Disk Access so BrushCleaner can scan sandbox containers in ~/Library.")
+                    Text(L10n.Common.fdaBannerSubtitle(state.lang))
                         .font(.system(size: 11.5))
                         .foregroundColor(BrushTheme.subtleText)
                 }
 
                 Spacer()
 
-                Button("Grant Access") {
+                Button(L10n.Common.grantAccess(state.lang)) {
                     CleanerBridge.shared.openFullDiskAccessSettings()
                 }
                 .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.orphanedGradient, glowColor: .orange))
 
-                Button("Recheck") {
+                Button(L10n.Common.recheck(state.lang)) {
                     state.checkPermissions()
                 }
                 .buttonStyle(GlassButtonStyle())

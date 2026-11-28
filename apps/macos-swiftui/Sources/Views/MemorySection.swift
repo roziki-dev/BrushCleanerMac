@@ -15,10 +15,10 @@ public struct MemorySection: View {
                 )
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Free Memory")
+                    Text(L10n.Memory.title(state.lang))
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
-                    Text("Monitor live RAM pressure, purge inactive caches, and cleanly close memory-heavy processes.")
+                    Text(L10n.Memory.subtitle(state.lang))
                         .font(.system(size: 12.5))
                         .foregroundColor(BrushTheme.subtleText)
                 }
@@ -28,7 +28,7 @@ public struct MemorySection: View {
                 Button {
                     Task { await state.refreshMemory() }
                 } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
+                    Label(L10n.Common.refresh(state.lang), systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(GlassButtonStyle())
                 .disabled(state.isFreeingMemory)
@@ -59,7 +59,7 @@ public struct MemorySection: View {
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
                             .monospacedDigit()
-                        Text("RAM Used")
+                        Text(L10n.Memory.ramUsed(state.lang))
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundColor(BrushTheme.mutedText)
                     }
@@ -69,16 +69,16 @@ public struct MemorySection: View {
                 // Breakdown Stats
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 16) {
-                        MemoryStatPill(label: "Available", value: state.memoryStats.formattedAvailable, color: Color(red: 0.20, green: 0.85, blue: 0.58))
-                        MemoryStatPill(label: "Used", value: state.memoryStats.formattedUsed, color: .cyan)
-                        MemoryStatPill(label: "Total", value: state.memoryStats.formattedTotal, color: .white.opacity(0.85))
+                        MemoryStatPill(label: L10n.Memory.available(state.lang), value: state.memoryStats.formattedAvailable, color: Color(red: 0.20, green: 0.85, blue: 0.58))
+                        MemoryStatPill(label: L10n.Memory.used(state.lang), value: state.memoryStats.formattedUsed, color: .cyan)
+                        MemoryStatPill(label: L10n.Memory.total(state.lang), value: state.memoryStats.formattedTotal, color: .white.opacity(0.85))
                     }
 
                     HStack(spacing: 14) {
-                        MemoryDetailChip(title: "Active", value: state.memoryStats.formattedActive)
-                        MemoryDetailChip(title: "Wired", value: state.memoryStats.formattedWired)
-                        MemoryDetailChip(title: "Compressed", value: state.memoryStats.formattedCompressed)
-                        MemoryDetailChip(title: "Purgeable", value: state.memoryStats.formattedInactive)
+                        MemoryDetailChip(title: L10n.Memory.active(state.lang), value: state.memoryStats.formattedActive)
+                        MemoryDetailChip(title: L10n.Memory.wired(state.lang), value: state.memoryStats.formattedWired)
+                        MemoryDetailChip(title: L10n.Memory.compressed(state.lang), value: state.memoryStats.formattedCompressed)
+                        MemoryDetailChip(title: L10n.Memory.purgeable(state.lang), value: state.memoryStats.formattedInactive)
                     }
                 }
 
@@ -99,8 +99,8 @@ public struct MemorySection: View {
                             }
                             Text(
                                 state.selectedProcessPids.isEmpty
-                                    ? "Free Up RAM"
-                                    : "Free RAM + Close (\(state.selectedProcessPids.count))"
+                                    ? L10n.Memory.freeUpRam(state.lang)
+                                    : L10n.Memory.freeRamAndClose(state.selectedProcessPids.count, state.lang)
                             )
                         }
                     }
@@ -108,7 +108,7 @@ public struct MemorySection: View {
                     .disabled(state.isFreeingMemory)
 
                     if let res = state.lastMemoryResult {
-                        Text("Last run: freed \(res.formattedFreed)")
+                        Text(L10n.Memory.lastRunFreed(res.formattedFreed, state.lang))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(Color(red: 0.20, green: 0.85, blue: 0.58))
                     }
@@ -120,17 +120,17 @@ public struct MemorySection: View {
             // Top Memory Consumers Card
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Top Memory-Consuming Processes")
+                    Text(L10n.Memory.topProcessesTitle(state.lang))
                         .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                         .foregroundColor(.white.opacity(0.92))
                     Spacer()
                     if !state.selectedProcessPids.isEmpty {
-                        Text("Selected: \(ByteFormatter.format(state.selectedProcessesMemoryBytes))")
+                        Text(L10n.Memory.selectedAmount(ByteFormatter.format(state.selectedProcessesMemoryBytes), state.lang))
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundStyle(BrushTheme.memoryGradient)
                             .monospacedDigit()
                     } else {
-                        Text("Select apps or click Quit to reclaim RAM")
+                        Text(L10n.Memory.selectAppsHint(state.lang))
                             .font(.system(size: 11))
                             .foregroundColor(BrushTheme.mutedText)
                     }
@@ -168,7 +168,7 @@ public struct MemorySection: View {
                                             .foregroundColor(.white)
                                             .lineLimit(1)
                                         if proc.isProtected {
-                                            Text("System")
+                                            Text(L10n.Memory.systemTag(state.lang))
                                                 .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                                                 .foregroundColor(BrushTheme.mutedText)
                                                 .padding(.horizontal, 6)
@@ -191,13 +191,13 @@ public struct MemorySection: View {
                                     .frame(minWidth: 74, alignment: .trailing)
 
                                 if !proc.isProtected {
-                                    Button("Quit") {
+                                    Button(L10n.Memory.quit(state.lang)) {
                                         Task { await state.quitProcess(proc) }
                                     }
                                     .buttonStyle(GlassButtonStyle())
                                     .disabled(state.isFreeingMemory)
                                 } else {
-                                    Text("Protected")
+                                    Text(L10n.Memory.protectedTag(state.lang))
                                         .font(.system(size: 10.5))
                                         .foregroundColor(BrushTheme.mutedText)
                                         .frame(width: 58, alignment: .center)

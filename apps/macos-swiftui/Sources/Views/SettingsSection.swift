@@ -4,6 +4,8 @@ public struct SettingsSection: View {
     @ObservedObject var state: AppState
     @AppStorage("brushcleaner.showMenuBarWidget") private var showMenuBarWidget: Bool = true
 
+    private var l: ResolvedLanguage { state.lang }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             // Header
@@ -15,10 +17,10 @@ public struct SettingsSection: View {
                 )
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Settings")
+                    Text(L10n.Settings.title(l))
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
-                    Text("Configure status bar widget visibility, auto startup, background watcher, and permissions.")
+                    Text(L10n.Settings.subtitle(l))
                         .font(.system(size: 12.5))
                         .foregroundColor(BrushTheme.subtleText)
                 }
@@ -30,9 +32,68 @@ public struct SettingsSection: View {
 
             ScrollView {
                 VStack(spacing: 14) {
+                    // 0. Language Card
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(L10n.Settings.languageSection(l))
+                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                            .foregroundColor(.white.opacity(0.92))
+
+                        HStack(spacing: 14) {
+                            IconBadgeView(
+                                systemName: "globe",
+                                gradient: BrushTheme.settingsGradient,
+                                size: 34
+                            )
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.Settings.appLanguageTitle(l))
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundColor(.white)
+                                Text(L10n.Settings.appLanguageSubtitle(l))
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(BrushTheme.subtleText)
+                            }
+                            Spacer()
+                        }
+
+                        HStack(spacing: 8) {
+                            ForEach(AppLanguage.allCases) { option in
+                                let isSelected = state.appLanguage == option
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.16)) {
+                                        state.appLanguage = option
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                            .font(.system(size: 13))
+                                            .foregroundStyle(isSelected ? AnyShapeStyle(BrushTheme.settingsGradient) : AnyShapeStyle(Color.white.opacity(0.35)))
+                                        Text(option.displayName(in: l))
+                                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium, design: .rounded))
+                                            .foregroundColor(isSelected ? .white : .white.opacity(0.78))
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .padding(.horizontal, 10)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(isSelected ? Color.white.opacity(0.14) : Color.white.opacity(0.05))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .strokeBorder(isSelected ? Color.purple.opacity(0.6) : Color.white.opacity(0.1), lineWidth: 1)
+                                    )
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .glassCard(cornerRadius: 16, padding: 18)
+
                     // 1. Menu Bar, Startup & Watcher Card
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("General & Startup")
+                        Text(L10n.Settings.generalSection(l))
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                             .foregroundColor(.white.opacity(0.92))
 
@@ -44,10 +105,10 @@ public struct SettingsSection: View {
                                 size: 34
                             )
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Show Status Bar Widget")
+                                Text(L10n.Settings.statusBarTitle(l))
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundColor(.white)
-                                Text("Display quick cache purge, live RAM monitor, and uninstalled app alerts in the macOS menu bar.")
+                                Text(L10n.Settings.statusBarSubtitle(l))
                                     .font(.system(size: 11.5))
                                     .foregroundColor(BrushTheme.subtleText)
                             }
@@ -77,10 +138,10 @@ public struct SettingsSection: View {
                                 size: 34
                             )
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Launch at Login (Auto Startup)")
+                                Text(L10n.Settings.autoStartTitle(l))
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundColor(.white)
-                                Text("Automatically start BrushCleaner when you sign in to macOS.")
+                                Text(L10n.Settings.autoStartSubtitle(l))
                                     .font(.system(size: 11.5))
                                     .foregroundColor(BrushTheme.subtleText)
                                 Text(state.launchAtLoginDetail)
@@ -114,10 +175,10 @@ public struct SettingsSection: View {
                                 size: 34
                             )
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Background Trash Watcher")
+                                Text(L10n.Settings.trashWatcherTitle(l))
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundColor(.white)
-                                Text("Automatically detect leftovers in ~/Library whenever you drag an app to Trash via Finder.")
+                                Text(L10n.Settings.trashWatcherSubtitle(l))
                                     .font(.system(size: 11.5))
                                     .foregroundColor(BrushTheme.subtleText)
                             }
@@ -133,7 +194,7 @@ public struct SettingsSection: View {
 
                     // 2. Appearance Card
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("Appearance")
+                        Text(L10n.Settings.appearanceSection(l))
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                             .foregroundColor(.white.opacity(0.92))
 
@@ -144,10 +205,10 @@ public struct SettingsSection: View {
                                 size: 34
                             )
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Snowfall Ambient Effect")
+                                Text(L10n.Settings.snowfallTitle(l))
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundColor(.white)
-                                Text("Show gentle falling snow particles in the background.")
+                                Text(L10n.Settings.snowfallSubtitle(l))
                                     .font(.system(size: 11.5))
                                     .foregroundColor(BrushTheme.subtleText)
                             }
@@ -163,7 +224,7 @@ public struct SettingsSection: View {
 
                     // 3. System Access & Logs Card
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("Security & Activity Logs")
+                        Text(L10n.Settings.securitySection(l))
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                             .foregroundColor(.white.opacity(0.92))
 
@@ -174,15 +235,15 @@ public struct SettingsSection: View {
                                 size: 34
                             )
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Full Disk Access")
+                                Text(L10n.Common.fullDiskAccessGranted(l))
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundColor(.white)
-                                Text(state.hasFullDiskAccess ? "Granted — full scanning of ~/Library/Containers enabled." : "Not granted — grant permission in System Settings for complete scans.")
+                                Text(state.hasFullDiskAccess ? L10n.Settings.fdaGrantedDesc(l) : L10n.Settings.fdaMissingDesc(l))
                                     .font(.system(size: 11.5))
                                     .foregroundColor(BrushTheme.subtleText)
                             }
                             Spacer()
-                            Button("Open Settings") {
+                            Button(L10n.Settings.openSettings(l)) {
                                 CleanerBridge.shared.openFullDiskAccessSettings()
                             }
                             .buttonStyle(GlassButtonStyle())
@@ -199,7 +260,7 @@ public struct SettingsSection: View {
                                 size: 34
                             )
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Activity & Deletion Log")
+                                Text(L10n.Common.activityLog(l))
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundColor(.white)
                                 Text(CleanerBridge.shared.logFileURL.path)
@@ -208,7 +269,7 @@ public struct SettingsSection: View {
                                     .lineLimit(1)
                             }
                             Spacer()
-                            Button("Open Log") {
+                            Button(L10n.Settings.openLog(l)) {
                                 state.openActivityLog()
                             }
                             .buttonStyle(GlassButtonStyle())
@@ -219,16 +280,12 @@ public struct SettingsSection: View {
 
                     // 4. About & Version Card
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("About BrushCleaner")
+                        Text(L10n.Settings.aboutSection(l))
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                             .foregroundColor(.white.opacity(0.92))
 
                         HStack(spacing: 14) {
-                            IconBadgeView(
-                                systemName: "paintbrush.pointed.fill",
-                                gradient: BrushTheme.smartCareGradient,
-                                size: 38
-                            )
+                            AppBrandIconView(size: 44)
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 8) {
                                     Text("BrushCleanerMac")

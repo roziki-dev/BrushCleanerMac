@@ -14,10 +14,10 @@ public struct JunkCleanerSection: View {
                 )
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("System & Developer Junk")
+                    Text(L10n.Junk.title(state.lang))
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
-                    Text("Reclaim gigabytes from Xcode DerivedData, iOS Simulators, Homebrew, Cargo, npm & logs.")
+                    Text(L10n.Junk.subtitle(state.lang))
                         .font(.system(size: 12.5))
                         .foregroundColor(BrushTheme.subtleText)
                 }
@@ -30,7 +30,7 @@ public struct JunkCleanerSection: View {
                             .font(.system(size: 22, weight: .bold, design: .rounded))
                             .foregroundStyle(BrushTheme.junkGradient)
                             .monospacedDigit()
-                        Text("Total found")
+                        Text(L10n.Junk.totalFound(state.lang))
                             .font(.system(size: 11))
                             .foregroundColor(BrushTheme.mutedText)
                     }
@@ -43,10 +43,10 @@ public struct JunkCleanerSection: View {
                 if summary.developerJunk.isEmpty && summary.systemJunk.isEmpty {
                     VStack(spacing: 14) {
                         IconBadgeView(systemName: "checkmark", gradient: BrushTheme.successGradient, size: 54)
-                        Text("Everything looks spotless!")
+                        Text(L10n.Junk.spotlessTitle(state.lang))
                             .font(.system(size: 18, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
-                        Text("No cleanable developer or system caches were detected right now.")
+                        Text(L10n.Junk.spotlessSubtitle(state.lang))
                             .font(.system(size: 13))
                             .foregroundColor(BrushTheme.subtleText)
                     }
@@ -56,7 +56,7 @@ public struct JunkCleanerSection: View {
                         LazyVStack(alignment: .leading, spacing: 16) {
                             if !summary.developerJunk.isEmpty {
                                 JunkGroupCard(
-                                    title: "Developer Caches & Build Artifacts",
+                                    title: L10n.Junk.devGroupTitle(state.lang),
                                     totalBytes: summary.totalDevBytes,
                                     items: summary.developerJunk,
                                     state: state
@@ -65,7 +65,7 @@ public struct JunkCleanerSection: View {
 
                             if !summary.systemJunk.isEmpty {
                                 JunkGroupCard(
-                                    title: "System Logs & User Caches",
+                                    title: L10n.Junk.sysGroupTitle(state.lang),
                                     totalBytes: summary.totalSystemBytes,
                                     items: summary.systemJunk,
                                     state: state
@@ -83,12 +83,12 @@ public struct JunkCleanerSection: View {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundColor(Color(red: 0.20, green: 0.85, blue: 0.58))
-                            Text("Freed \(result.formattedFreed) (\(result.successCount) items moved to Trash)")
+                            Text(L10n.Junk.freedSummary(size: result.formattedFreed, count: result.successCount, state.lang))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(.white.opacity(0.9))
                         }
                     } else {
-                        Text("\(state.selectedJunkPaths.count) item(s) selected")
+                        Text(L10n.Junk.selectedCount(state.selectedJunkPaths.count, state.lang))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(BrushTheme.subtleText)
                     }
@@ -100,8 +100,8 @@ public struct JunkCleanerSection: View {
                     } label: {
                         Label(
                             state.selectedJunkBytes > 0
-                                ? "Clean \(ByteFormatter.format(state.selectedJunkBytes))"
-                                : "Clean Selected",
+                                ? L10n.SmartCare.cleanAmount(ByteFormatter.format(state.selectedJunkBytes), state.lang)
+                                : L10n.Junk.cleanSelected(state.lang),
                             systemImage: "sparkles"
                         )
                     }
@@ -114,7 +114,7 @@ public struct JunkCleanerSection: View {
                 VStack(spacing: 12) {
                     ProgressView()
                         .tint(.white)
-                    Text("Analyzing caches & build directories...")
+                    Text(L10n.Junk.analyzing(state.lang))
                         .font(.system(size: 13))
                         .foregroundColor(BrushTheme.subtleText)
                 }
@@ -171,7 +171,7 @@ private struct JunkGroupCard: View {
 
                         Spacer()
 
-                        SafetyBadgeView(level: item.safety)
+                        SafetyBadgeView(level: item.safety, lang: state.lang)
 
                         Text(item.formattedSize)
                             .font(.system(size: 13, weight: .semibold, design: .rounded))

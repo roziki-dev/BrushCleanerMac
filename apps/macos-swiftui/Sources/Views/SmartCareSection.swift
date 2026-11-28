@@ -14,7 +14,7 @@ public struct SmartCareSection: View {
 
             // Hero Header
             VStack(spacing: 8) {
-                Text("Smart Care")
+                Text(L10n.SmartCare.title(state.lang))
                     .font(.system(size: 30, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
 
@@ -82,7 +82,7 @@ public struct SmartCareSection: View {
                         ProgressView()
                             .scaleEffect(1.3)
                             .tint(.white)
-                        Text(state.isScanning ? "Scanning..." : "Cleaning...")
+                        Text(state.isScanning ? L10n.SmartCare.scanning(state.lang) : L10n.SmartCare.cleaning(state.lang))
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .foregroundColor(.white.opacity(0.9))
                             .padding(.top, 6)
@@ -94,18 +94,18 @@ public struct SmartCareSection: View {
                             .font(.system(size: 22, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
                             .monospacedDigit()
-                        Text("Freed Safely")
+                        Text(L10n.SmartCare.freedSafely(state.lang))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundColor(BrushTheme.subtleText)
                     } else {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 32, weight: .semibold))
+                        Image(systemName: "gauge.medium")
+                            .font(.system(size: 34, weight: .semibold))
                             .foregroundStyle(BrushTheme.smartCareGradient)
                         Text(ByteFormatter.format(state.totalReclaimableBytes))
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
                             .monospacedDigit()
-                        Text("Ready to Clean")
+                        Text(L10n.SmartCare.readyToClean(state.lang))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundColor(BrushTheme.subtleText)
                     }
@@ -119,9 +119,9 @@ public struct SmartCareSection: View {
             // 3 Metric Summary Cards
             HStack(spacing: 14) {
                 SmartMetricCard(
-                    title: "System & Dev Junk",
+                    title: L10n.Nav.title(for: .junk, state.lang),
                     value: state.junkSummary?.formattedTotal ?? "0 B",
-                    detail: "\((state.junkSummary?.systemJunk.count ?? 0) + (state.junkSummary?.developerJunk.count ?? 0)) items found",
+                    detail: L10n.SmartCare.itemsFound((state.junkSummary?.systemJunk.count ?? 0) + (state.junkSummary?.developerJunk.count ?? 0), state.lang),
                     icon: "bolt.shield.fill",
                     gradient: BrushTheme.junkGradient
                 ) {
@@ -129,9 +129,9 @@ public struct SmartCareSection: View {
                 }
 
                 SmartMetricCard(
-                    title: "Orphaned Files",
+                    title: L10n.Nav.title(for: .orphaned, state.lang),
                     value: ByteFormatter.format(state.totalOrphanedBytes),
-                    detail: "\(state.orphanedItems.count) leftover folders",
+                    detail: L10n.SmartCare.leftoverFolders(state.orphanedItems.count, state.lang),
                     icon: "shippingbox.fill",
                     gradient: BrushTheme.orphanedGradient
                 ) {
@@ -139,9 +139,9 @@ public struct SmartCareSection: View {
                 }
 
                 SmartMetricCard(
-                    title: "Applications",
+                    title: L10n.SmartCare.applicationsTitle(state.lang),
                     value: "\(state.installedApps.count)",
-                    detail: "Installed bundles",
+                    detail: L10n.SmartCare.installedBundles(state.lang),
                     icon: "square.grid.2x2.fill",
                     gradient: BrushTheme.uninstallerGradient
                 ) {
@@ -155,7 +155,7 @@ public struct SmartCareSection: View {
                 Button {
                     Task { await state.scanAll() }
                 } label: {
-                    Label(state.hasCompletedInitialScan ? "Scan Again" : "Scan Mac", systemImage: "arrow.clockwise")
+                    Label(state.hasCompletedInitialScan ? L10n.SmartCare.scanAgain(state.lang) : L10n.SmartCare.scanMac(state.lang), systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(GlassButtonStyle())
                 .disabled(state.isScanning || state.isCleaning)
@@ -164,7 +164,7 @@ public struct SmartCareSection: View {
                     Button {
                         Task { await state.cleanAllSmartCare() }
                     } label: {
-                        Label("Clean \(ByteFormatter.format(selectedTotalBytes))", systemImage: "sparkles")
+                        Label(L10n.SmartCare.cleanAmount(ByteFormatter.format(selectedTotalBytes), state.lang), systemImage: "paintbrush.pointed.fill")
                             .padding(.horizontal, 8)
                     }
                     .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.smartCareGradient, glowColor: .pink))
@@ -181,9 +181,9 @@ public struct SmartCareSection: View {
             return state.statusMessage
         }
         if let result = state.lastCleanResult {
-            return "Moved \(result.successCount) item(s) safely to macOS Trash and recorded everything in activity.log."
+            return L10n.SmartCare.cleanedSubtitle(count: result.successCount, state.lang)
         }
-        return "Keep your Mac fast and clutter-free. All deletions safely go to macOS Trash with full activity logging."
+        return L10n.SmartCare.defaultSubtitle(state.lang)
     }
 }
 

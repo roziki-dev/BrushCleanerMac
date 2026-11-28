@@ -31,10 +31,10 @@ public struct AppUninstallerSection: View {
                 )
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("App Uninstaller")
+                    Text(L10n.Uninstaller.title(state.lang))
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
-                    Text("Completely remove applications along with hidden caches, containers & preferences. Built-in macOS apps are protected.")
+                    Text(L10n.Uninstaller.subtitle(state.lang))
                         .font(.system(size: 12.5))
                         .foregroundColor(BrushTheme.subtleText)
                 }
@@ -49,7 +49,7 @@ public struct AppUninstallerSection: View {
                     HStack(spacing: 5) {
                         Image(systemName: hideSystemApps ? "eye.slash.fill" : "lock.shield.fill")
                             .font(.system(size: 11))
-                        Text(hideSystemApps ? "System Hidden" : "System (\(protectedCount))")
+                        Text(hideSystemApps ? L10n.Uninstaller.systemHidden(state.lang) : L10n.Uninstaller.systemCount(protectedCount, state.lang))
                             .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                     }
                 }
@@ -57,6 +57,36 @@ public struct AppUninstallerSection: View {
             }
             .padding(.horizontal, 24)
             .padding(.top, 22)
+
+            if let fb = state.uninstallFeedback {
+                HStack(spacing: 10) {
+                    Image(systemName: fb.success ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundColor(fb.success ? Color(red: 0.20, green: 0.85, blue: 0.58) : .orange)
+                    Text(fb.message)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Button {
+                        state.uninstallFeedback = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(BrushTheme.mutedText)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill((fb.success ? Color.green : Color.orange).opacity(0.16))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder((fb.success ? Color.green : Color.orange).opacity(0.35), lineWidth: 1)
+                )
+                .padding(.horizontal, 24)
+            }
 
             // Split Cards
             HStack(spacing: 14) {
@@ -66,7 +96,7 @@ public struct AppUninstallerSection: View {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 12.5))
                             .foregroundColor(BrushTheme.mutedText)
-                        TextField("Search applications...", text: $searchText)
+                        TextField(L10n.Uninstaller.searchPlaceholder(state.lang), text: $searchText)
                             .textFieldStyle(.plain)
                             .font(.system(size: 13))
                             .foregroundColor(.white)
@@ -172,7 +202,7 @@ public struct AppUninstallerSection: View {
                                 ProgressView()
                                     .controlSize(.small)
                                     .tint(.white)
-                                Text("Scanning leftovers & calculating size...")
+                                Text(L10n.Uninstaller.scanningLeftovers(state.lang))
                                     .font(.system(size: 12.5))
                                     .foregroundColor(BrushTheme.subtleText)
                             }
@@ -192,7 +222,7 @@ public struct AppUninstallerSection: View {
                                         HStack(spacing: 4) {
                                             Image(systemName: "lock.shield.fill")
                                                 .font(.system(size: 10))
-                                            Text("macOS Protected")
+                                            Text(L10n.Uninstaller.macosProtected(state.lang))
                                                 .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                                         }
                                         .foregroundColor(Color(red: 0.45, green: 0.78, blue: 1.0))
@@ -215,7 +245,7 @@ public struct AppUninstallerSection: View {
                                     .font(.system(size: 18, weight: .bold, design: .rounded))
                                     .foregroundStyle(app.isProtected ? BrushTheme.junkGradient : BrushTheme.uninstallerGradient)
                                     .monospacedDigit()
-                                Text("\(leftover.items.count) component(s)")
+                                Text(L10n.Uninstaller.componentsCount(leftover.items.count, state.lang))
                                     .font(.system(size: 11))
                                     .foregroundColor(BrushTheme.mutedText)
                             }
@@ -232,10 +262,10 @@ public struct AppUninstallerSection: View {
                                     .font(.system(size: 16))
                                     .foregroundColor(Color(red: 0.45, green: 0.78, blue: 1.0))
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Built-in macOS System Application")
+                                    Text(L10n.Uninstaller.builtInBannerTitle(state.lang))
                                         .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
-                                    Text("This app is protected to keep macOS stable and cannot be uninstalled.")
+                                    Text(L10n.Uninstaller.builtInBannerSubtitle(state.lang))
                                         .font(.system(size: 11.5))
                                         .foregroundColor(BrushTheme.subtleText)
                                 }
@@ -252,7 +282,7 @@ public struct AppUninstallerSection: View {
                             )
                         }
 
-                        Text("Associated Files & Leftovers")
+                        Text(L10n.Uninstaller.associatedFiles(state.lang))
                             .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                             .foregroundColor(BrushTheme.subtleText)
 
@@ -308,12 +338,12 @@ public struct AppUninstallerSection: View {
                         }
 
                         HStack {
-                            Text(app.isProtected ? "Removal is disabled for macOS built-in apps" : "Files will be moved safely to macOS Trash")
+                            Text(app.isProtected ? L10n.Uninstaller.removalDisabledNote(state.lang) : L10n.Uninstaller.safeTrashNote(state.lang))
                                 .font(.system(size: 11))
                                 .foregroundColor(BrushTheme.mutedText)
                             Spacer()
                             if app.isProtected {
-                                Label("Protected System App", systemImage: "lock.shield.fill")
+                                Label(L10n.Uninstaller.protectedSystemApp(state.lang), systemImage: "lock.shield.fill")
                                     .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                                     .foregroundColor(Color(red: 0.45, green: 0.78, blue: 1.0))
                                     .padding(.horizontal, 16)
@@ -325,7 +355,7 @@ public struct AppUninstallerSection: View {
                                     showUninstallConfirmation = true
                                 } label: {
                                     Label(
-                                        "Uninstall (\(ByteFormatter.format(state.selectedLeftoverBytes)))",
+                                        L10n.Uninstaller.uninstallButton(ByteFormatter.format(state.selectedLeftoverBytes), state.lang),
                                         systemImage: "trash.fill"
                                     )
                                 }
@@ -340,10 +370,10 @@ public struct AppUninstallerSection: View {
                                 gradient: BrushTheme.uninstallerGradient,
                                 size: 48
                             )
-                            Text("Select an Application")
+                            Text(L10n.Uninstaller.selectAppTitle(state.lang))
                                 .font(.system(size: 16, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
-                            Text("Choose any app on the left to inspect its bundle, sandbox containers, caches, and preferences.")
+                            Text(L10n.Uninstaller.selectAppSubtitle(state.lang))
                                 .font(.system(size: 12.5))
                                 .foregroundColor(BrushTheme.subtleText)
                                 .multilineTextAlignment(.center)
@@ -359,15 +389,15 @@ public struct AppUninstallerSection: View {
             .padding(.bottom, 16)
         }
         .alert(
-            "Uninstall \(state.selectedAppInfo?.name ?? "Application")?",
+            L10n.Uninstaller.confirmTitle(state.selectedAppInfo?.name ?? "Application", state.lang),
             isPresented: $showUninstallConfirmation
         ) {
-            Button("Cancel", role: .cancel) {}
-            Button("Move to Trash", role: .destructive) {
+            Button(L10n.Common.cancel(state.lang), role: .cancel) {}
+            Button(L10n.Uninstaller.moveToTrash(state.lang), role: .destructive) {
                 Task { await state.cleanSelectedLeftovers() }
             }
         } message: {
-            Text("Are you sure you want to move \(state.selectedLeftoverPaths.count) selected item(s) (\(ByteFormatter.format(state.selectedLeftoverBytes))) to macOS Trash?\n\nYou can still restore them from Trash later, and this action will be recorded in activity.log.")
+            Text(L10n.Uninstaller.confirmMessage(count: state.selectedLeftoverPaths.count, size: ByteFormatter.format(state.selectedLeftoverBytes), state.lang))
         }
     }
 }

@@ -14,10 +14,10 @@ public struct OrphanedSection: View {
                 )
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Orphaned Leftover Files")
+                    Text(L10n.Orphaned.title(state.lang))
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
-                    Text("Residual folders in ~/Library left behind by applications that were already deleted.")
+                    Text(L10n.Orphaned.subtitle(state.lang))
                         .font(.system(size: 12.5))
                         .foregroundColor(BrushTheme.subtleText)
                 }
@@ -40,10 +40,10 @@ public struct OrphanedSection: View {
             if state.orphanedItems.isEmpty {
                 VStack(spacing: 14) {
                     IconBadgeView(systemName: "checkmark", gradient: BrushTheme.successGradient, size: 54)
-                    Text("No Orphaned Residues Found")
+                    Text(L10n.Orphaned.emptyTitle(state.lang))
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
-                    Text("Your ~/Library directory is free of orphaned reverse-DNS leftover folders.")
+                    Text(L10n.Orphaned.emptySubtitle(state.lang))
                         .font(.system(size: 13))
                         .foregroundColor(BrushTheme.subtleText)
                 }
@@ -81,7 +81,7 @@ public struct OrphanedSection: View {
 
                                 Spacer()
 
-                                SafetyBadgeView(level: orphan.safety)
+                                SafetyBadgeView(level: orphan.safety, lang: state.lang)
 
                                 Text(orphan.formattedSize)
                                     .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -89,7 +89,7 @@ public struct OrphanedSection: View {
                                     .monospacedDigit()
                                     .frame(minWidth: 70, alignment: .trailing)
 
-                                Button("Clean") {
+                                Button(L10n.Orphaned.clean(state.lang)) {
                                     Task { await state.cleanLeftovers(orphan) }
                                 }
                                 .buttonStyle(GlassButtonStyle())
@@ -107,7 +107,7 @@ public struct OrphanedSection: View {
                 }
 
                 HStack {
-                    Text("\(state.selectedOrphanIds.count) of \(state.orphanedItems.count) selected")
+                    Text(L10n.Orphaned.selectedOfTotal(selected: state.selectedOrphanIds.count, total: state.orphanedItems.count, state.lang))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(BrushTheme.subtleText)
 
@@ -117,7 +117,7 @@ public struct OrphanedSection: View {
                         Task { await state.cleanSelectedOrphans() }
                     } label: {
                         Label(
-                            "Clean Selected (\(ByteFormatter.format(state.selectedOrphanBytes)))",
+                            L10n.Orphaned.cleanSelected(ByteFormatter.format(state.selectedOrphanBytes), state.lang),
                             systemImage: "trash.fill"
                         )
                     }
