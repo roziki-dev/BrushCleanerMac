@@ -16,11 +16,7 @@ public struct MenuBarPopoverView: View {
             VStack(alignment: .leading, spacing: 12) {
                 // Header
                 HStack(spacing: 10) {
-                    IconBadgeView(
-                        systemName: "paintbrush.pointed.fill",
-                        gradient: BrushTheme.smartCareGradient,
-                        size: 28
-                    )
+                    AppBrandIconView(size: 32)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 6) {
                             Text("BrushCleaner")
@@ -33,7 +29,7 @@ public struct MenuBarPopoverView: View {
                                 .padding(.vertical, 1.5)
                                 .background(Capsule().fill(Color.white.opacity(0.1)))
                         }
-                        Text("macOS Quick Care")
+                        Text(L10n.MenuBar.quickCare(state.lang))
                             .font(.system(size: 10.5))
                             .foregroundColor(BrushTheme.mutedText)
                     }
@@ -51,17 +47,17 @@ public struct MenuBarPopoverView: View {
                         HStack {
                             Image(systemName: "bell.badge.fill")
                                 .foregroundColor(.orange)
-                            Text("\(alert.appName) removed")
+                            Text(L10n.MenuBar.appRemoved(alert.appName, state.lang))
                                 .font(.system(size: 12.5, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
                         }
-                        Text("\(alert.items.count) leftover items (\(alert.formattedSize)) detected.")
+                        Text(L10n.MenuBar.leftoversDetected(count: alert.items.count, size: alert.formattedSize, state.lang))
                             .font(.system(size: 11))
                             .foregroundColor(BrushTheme.subtleText)
 
                         HStack {
                             Spacer()
-                            Button("Clean Now") {
+                            Button(L10n.MenuBar.cleanNow(state.lang)) {
                                 Task {
                                     await state.cleanLeftovers(alert)
                                     state.dismissUninstalledAlert()
@@ -76,16 +72,16 @@ public struct MenuBarPopoverView: View {
                 // 2. Quick Cache Summary & 1-Click Purge
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Cleanable Cache")
+                        Text(L10n.MenuBar.cleanableCache(state.lang))
                             .font(.system(size: 11))
                             .foregroundColor(BrushTheme.subtleText)
-                        Text(state.junkSummary?.formattedTotal ?? "Scanning...")
+                        Text(state.junkSummary?.formattedTotal ?? L10n.SmartCare.scanning(state.lang))
                             .font(.system(size: 19, weight: .bold, design: .rounded))
                             .foregroundStyle(BrushTheme.junkGradient)
                             .monospacedDigit()
                     }
                     Spacer()
-                    Button("Purge") {
+                    Button(L10n.MenuBar.purge(state.lang)) {
                         Task { await state.purgeAllCachesQuick() }
                     }
                     .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.junkGradient, glowColor: .cyan))
@@ -95,16 +91,16 @@ public struct MenuBarPopoverView: View {
                 // 2b. Quick RAM Monitor & Free Up
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Memory (\(state.memoryStats.usedPercentage)% used)")
+                        Text(L10n.MenuBar.memoryUsed(state.memoryStats.usedPercentage, state.lang))
                             .font(.system(size: 11))
                             .foregroundColor(BrushTheme.subtleText)
-                        Text("\(state.memoryStats.formattedAvailable) free")
+                        Text(L10n.MenuBar.freeSuffix(state.memoryStats.formattedAvailable, state.lang))
                             .font(.system(size: 16, weight: .bold, design: .rounded))
                             .foregroundStyle(BrushTheme.memoryGradient)
                             .monospacedDigit()
                     }
                     Spacer()
-                    Button("Free Up") {
+                    Button(L10n.MenuBar.freeUp(state.lang)) {
                         Task { await state.freeUpMemory(includeSelectedProcesses: false) }
                     }
                     .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.memoryGradient, glowColor: .green))
@@ -119,7 +115,7 @@ public struct MenuBarPopoverView: View {
                             .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                             .foregroundColor(.white.opacity(0.9))
                         Spacer()
-                        Text("\(ByteFormatter.format(state.diskAvailableBytes)) free")
+                        Text(L10n.MenuBar.freeSuffix(ByteFormatter.format(state.diskAvailableBytes), state.lang))
                             .font(.system(size: 11))
                             .foregroundColor(BrushTheme.subtleText)
                             .monospacedDigit()
@@ -143,7 +139,7 @@ public struct MenuBarPopoverView: View {
                     Button {
                         onOpenFullApp()
                     } label: {
-                        Label("Open Full App", systemImage: "macwindow")
+                        Label(L10n.MenuBar.openFullApp(state.lang), systemImage: "macwindow")
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundColor(.white)
                     }
@@ -151,7 +147,7 @@ public struct MenuBarPopoverView: View {
 
                     Spacer()
 
-                    Button("Logs") {
+                    Button(L10n.MenuBar.logs(state.lang)) {
                         state.openActivityLog()
                     }
                     .buttonStyle(.plain)
@@ -162,7 +158,7 @@ public struct MenuBarPopoverView: View {
                         .font(.caption2)
                         .foregroundColor(BrushTheme.mutedText)
 
-                    Button("Quit") {
+                    Button(L10n.MenuBar.quit(state.lang)) {
                         NSApplication.shared.terminate(nil)
                     }
                     .buttonStyle(.plain)

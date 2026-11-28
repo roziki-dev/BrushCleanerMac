@@ -179,6 +179,7 @@ public struct GlassButtonStyle: ButtonStyle {
 // MARK: - Safety Badge Pill
 public struct SafetyBadgeView: View {
     public let level: SafetyLevel
+    public var lang: ResolvedLanguage = .en
 
     private var color: Color {
         switch level {
@@ -189,7 +190,7 @@ public struct SafetyBadgeView: View {
     }
 
     public var body: some View {
-        Text(level.rawValue)
+        Text(L10n.Common.safetyLabel(level, lang))
             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
             .foregroundColor(color)
             .padding(.horizontal, 8)
@@ -221,6 +222,52 @@ public struct IconBadgeView: View {
                 .foregroundColor(.white)
         }
         .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
+    }
+}
+
+// MARK: - Brand App Launcher Icon View (Cached)
+public struct AppBrandIconView: View {
+    public var size: CGFloat = 36
+
+    private static let cachedIcon: NSImage? = {
+        if let bundleIcon = Bundle.main.path(forResource: "AppIcon", ofType: "icns"),
+           let img = NSImage(contentsOfFile: bundleIcon) {
+            return img
+        }
+        let fallbackPaths = [
+            "assets/AppIcon-1024.png",
+            "assets/AppIcon.icns",
+            "../../assets/AppIcon-1024.png",
+            "../../assets/AppIcon.icns"
+        ]
+        for rel in fallbackPaths {
+            if FileManager.default.fileExists(atPath: rel),
+               let img = NSImage(contentsOfFile: rel) {
+                return img
+            }
+        }
+        return nil
+    }()
+
+    public init(size: CGFloat = 36) {
+        self.size = size
+    }
+
+    public var body: some View {
+        if let nsImage = Self.cachedIcon {
+            Image(nsImage: nsImage)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .shadow(color: Color.purple.opacity(0.35), radius: 6, y: 2)
+        } else {
+            IconBadgeView(
+                systemName: "paintbrush.pointed.fill",
+                gradient: BrushTheme.smartCareGradient,
+                size: size
+            )
+        }
     }
 }
 
@@ -303,13 +350,15 @@ public struct FullScreenLoadingOverlay: View {
     public let title: String
     public let message: String
     public let gradient: LinearGradient
+    public var lang: ResolvedLanguage = .en
 
     @State private var rotation: Double = 0
 
-    public init(title: String, message: String, gradient: LinearGradient) {
+    public init(title: String, message: String, gradient: LinearGradient, lang: ResolvedLanguage = .en) {
         self.title = title
         self.message = message
         self.gradient = gradient
+        self.lang = lang
     }
 
     public var body: some View {
@@ -358,7 +407,7 @@ public struct FullScreenLoadingOverlay: View {
                         .frame(maxWidth: 300)
                 }
 
-                Text("Please wait until the process completes...")
+                Text(L10n.Common.pleaseWait(lang))
                     .font(.system(size: 11))
                     .foregroundColor(BrushTheme.mutedText)
             }

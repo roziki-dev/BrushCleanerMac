@@ -13,7 +13,7 @@ public enum NavigationSection: String, CaseIterable, Identifiable {
 
     public var iconName: String {
         switch self {
-        case .smartCare: return "sparkles"
+        case .smartCare: return "gauge.medium"
         case .memory: return "memorychip.fill"
         case .junk: return "bolt.shield.fill"
         case .uninstaller: return "square.grid.2x2.fill"
@@ -96,6 +96,17 @@ public final class AppState: ObservableObject {
 
     // Cleaning State & Preferences
     @Published public var lastCleanResult: CleanResult? = nil
+    @Published public var appLanguage: AppLanguage = .english {
+        didSet {
+            UserDefaults.standard.set(appLanguage.rawValue, forKey: "brushcleaner.appLanguage")
+            CleanerBridge.shared.logActivity(
+                level: "SETTINGS",
+                message: "Language changed to \(appLanguage.rawValue) (resolved: \(appLanguage.resolved.rawValue))"
+            )
+        }
+    }
+    public var lang: ResolvedLanguage { appLanguage.resolved }
+
     @Published public var snowEffectEnabled: Bool = true {
         didSet {
             UserDefaults.standard.set(snowEffectEnabled, forKey: "brushcleaner.snowEffectEnabled")
@@ -123,6 +134,10 @@ public final class AppState: ObservableObject {
 
     private init() {
         let defaults = UserDefaults.standard
+        if let savedLang = defaults.string(forKey: "brushcleaner.appLanguage"),
+           let parsed = AppLanguage(rawValue: savedLang) {
+            self.appLanguage = parsed
+        }
         if defaults.object(forKey: "brushcleaner.snowEffectEnabled") != nil {
             self.snowEffectEnabled = defaults.bool(forKey: "brushcleaner.snowEffectEnabled")
         }

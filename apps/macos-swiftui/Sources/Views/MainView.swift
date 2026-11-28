@@ -8,9 +8,9 @@ public struct MainView: View {
     }
 
     private var busyTitle: String {
-        if state.isCleaning { return "Cleaning Files..." }
-        if state.isFreeingMemory { return "Optimizing Memory..." }
-        return "Scanning Your Mac..."
+        if state.isCleaning { return L10n.Common.cleaningTitle(state.lang) }
+        if state.isFreeingMemory { return L10n.Common.optimizingMemoryTitle(state.lang) }
+        return L10n.Common.scanningTitle(state.lang)
     }
 
     private var busyGradient: LinearGradient {
@@ -76,7 +76,7 @@ public struct MainView: View {
                                 state.snowEffectEnabled.toggle()
                             }
                         } label: {
-                            Label(state.snowEffectEnabled ? "Snow On" : "Snow Off", systemImage: "snowflake")
+                            Label(state.snowEffectEnabled ? L10n.Common.snowOn(state.lang) : L10n.Common.snowOff(state.lang), systemImage: "snowflake")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(state.snowEffectEnabled ? .cyan : BrushTheme.mutedText)
                         }
@@ -89,7 +89,7 @@ public struct MainView: View {
                         Button {
                             state.openActivityLog()
                         } label: {
-                            Label("Activity Log", systemImage: "doc.text")
+                            Label(L10n.Common.activityLog(state.lang), systemImage: "doc.text")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(BrushTheme.subtleText)
                         }
@@ -103,7 +103,7 @@ public struct MainView: View {
                             Image(systemName: state.hasFullDiskAccess ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
                                 .font(.system(size: 11))
                                 .foregroundColor(state.hasFullDiskAccess ? Color(red: 0.20, green: 0.85, blue: 0.58) : .orange)
-                            Text(state.hasFullDiskAccess ? "Full Disk Access" : "Limited Access")
+                            Text(state.hasFullDiskAccess ? L10n.Common.fullDiskAccessGranted(state.lang) : L10n.Common.fullDiskAccessMissing(state.lang))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(state.hasFullDiskAccess ? BrushTheme.subtleText : .orange)
                         }
@@ -124,7 +124,8 @@ public struct MainView: View {
             FullScreenLoadingOverlay(
                 title: busyTitle,
                 message: state.statusMessage,
-                gradient: busyGradient
+                gradient: busyGradient,
+                lang: state.lang
             )
             .transition(.opacity)
         }

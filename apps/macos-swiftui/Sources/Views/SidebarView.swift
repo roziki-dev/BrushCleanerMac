@@ -7,16 +7,12 @@ public struct SidebarView: View {
         VStack(alignment: .leading, spacing: 16) {
             // Brand Header
             HStack(spacing: 11) {
-                IconBadgeView(
-                    systemName: "paintbrush.pointed.fill",
-                    gradient: BrushTheme.smartCareGradient,
-                    size: 36
-                )
+                AppBrandIconView(size: 40)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("BrushCleaner")
                         .font(.system(size: 15.5, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
-                    Text("macOS Optimizer • \(BrushAppInfo.displayVersion)")
+                    Text("\(L10n.Nav.optimizerSubtitle(state.lang)) • \(BrushAppInfo.displayVersion)")
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundColor(BrushTheme.mutedText)
                 }
@@ -30,6 +26,7 @@ public struct SidebarView: View {
                 ForEach(NavigationSection.allCases) { section in
                     SidebarNavItem(
                         section: section,
+                        title: L10n.Nav.title(for: section, state.lang),
                         isSelected: state.selectedSection == section,
                         badgeText: badgeText(for: section)
                     ) {
@@ -70,7 +67,7 @@ public struct SidebarView: View {
                 }
                 .frame(height: 6)
 
-                Text("\(ByteFormatter.format(state.diskAvailableBytes)) available")
+                Text(L10n.Nav.availableStorage(ByteFormatter.format(state.diskAvailableBytes), state.lang))
                     .font(.system(size: 10.5))
                     .foregroundColor(BrushTheme.mutedText)
                     .monospacedDigit()
@@ -86,7 +83,7 @@ public struct SidebarView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 11, weight: .semibold))
-                        Text("Rescan")
+                        Text(L10n.Nav.rescan(state.lang))
                             .font(.system(size: 11.5, weight: .medium, design: .rounded))
                     }
                     .frame(maxWidth: .infinity)
@@ -104,7 +101,7 @@ public struct SidebarView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "doc.text.fill")
                             .font(.system(size: 11))
-                        Text("Log")
+                        Text(L10n.Nav.log(state.lang))
                             .font(.system(size: 11.5, weight: .medium, design: .rounded))
                     }
                     .padding(.horizontal, 12)
@@ -151,6 +148,7 @@ public struct SidebarView: View {
 
 private struct SidebarNavItem: View {
     let section: NavigationSection
+    let title: String
     let isSelected: Bool
     let badgeText: String?
     let action: () -> Void
@@ -166,7 +164,7 @@ private struct SidebarNavItem: View {
                     size: 28
                 )
 
-                Text(section.rawValue)
+                Text(title)
                     .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium, design: .rounded))
                     .foregroundColor(isSelected ? .white : .white.opacity(0.78))
                     .lineLimit(1)
