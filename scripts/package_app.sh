@@ -2,13 +2,19 @@
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-0.1.2}"
+VERSION="${1:-0.1.3}"
 DIST_DIR="$PROJECT_ROOT/dist"
 APP_BUNDLE="$DIST_DIR/BrushCleanerMac.app"
 
 mkdir -p "$DIST_DIR"
 
-echo "==> Building BrushCleanerMac SwiftUI app (Release)..."
+echo "==> Building Rust cleaner-ffi static library (Release)..."
+cd "$PROJECT_ROOT"
+cargo build --release -p cleaner-ffi
+mkdir -p "$PROJECT_ROOT/apps/macos-swiftui/Libs"
+cp "$PROJECT_ROOT/target/release/libcleaner_ffi.a" "$PROJECT_ROOT/apps/macos-swiftui/Libs/libcleaner_ffi.a"
+
+echo "==> Building BrushCleanerMac SwiftUI app (Release, statically linked with Rust core)..."
 cd "$PROJECT_ROOT/apps/macos-swiftui"
 swift build -c release
 
@@ -27,6 +33,10 @@ chmod +x "$APP_BUNDLE/Contents/MacOS/BrushCleanerMac"
 
 if [ -f "$PROJECT_ROOT/assets/AppIcon.icns" ]; then
   cp "$PROJECT_ROOT/assets/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+fi
+
+if [ -d "$PROJECT_ROOT/rules" ]; then
+  cp -R "$PROJECT_ROOT/rules" "$APP_BUNDLE/Contents/Resources/rules"
 fi
 
 cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
@@ -53,7 +63,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundleShortVersionString</key>
     <string>${VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>4</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>

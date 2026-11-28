@@ -14,10 +14,26 @@ let package = Package(
     ],
     dependencies: [],
     targets: [
+        .target(
+            name: "CCleanerFFI",
+            path: "Sources/CCleanerFFI",
+            publicHeadersPath: "include"
+        ),
         .executableTarget(
             name: "BrushCleanerMac",
-            dependencies: [],
-            path: "Sources"
+            dependencies: ["CCleanerFFI"],
+            path: "Sources",
+            exclude: ["CCleanerFFI"],
+            linkerSettings: [
+                .unsafeFlags([
+                    "-LLibs",
+                    "-lcleaner_ffi"
+                ]),
+                .linkedFramework("CoreServices"),
+                .linkedFramework("Foundation"),
+                .linkedFramework("AppKit"),
+                .linkedFramework("ServiceManagement")
+            ]
         ),
     ]
 )

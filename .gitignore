@@ -5,6 +5,7 @@ Cargo.lock
 # Swift / Xcode build artifacts
 .build/
 .swiftpm/
+apps/macos-swiftui/Libs/
 *.xcodeproj
 *.xcworkspace
 DerivedData/
