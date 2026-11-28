@@ -12,6 +12,11 @@ cask "brush-cleaner" do
   app "BrushCleanerMac.app"
   binary "brush-cleaner"
 
+  postflight do
+    system_command "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                   args: ["-f", "#{appdir}/BrushCleanerMac.app"]
+  end
+
   zap trash: [
     "~/Library/Application Support/BrushCleanerMac",
     "~/Library/Caches/BrushCleanerMac",

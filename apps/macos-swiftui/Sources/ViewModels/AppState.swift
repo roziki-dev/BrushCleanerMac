@@ -124,6 +124,8 @@ public final class AppState: ObservableObject {
     }
     @Published public var launchAtLogin: Bool = false
     @Published public var launchAtLoginDetail: String = "Disabled"
+    @Published public var cliStatus: CleanerBridge.CliStatus = CleanerBridge.shared.getCliStatus()
+    @Published public var isUpdatingCli: Bool = false
 
     // Memory & Processes
     @Published public var memoryStats: MemoryStats = CleanerBridge.shared.getMemoryStats()
@@ -150,9 +152,47 @@ public final class AppState: ObservableObject {
         // Check auto-startup status asynchronously off the main thread so launch never stalls
         Task.detached(priority: .utility) {
             let startup = CleanerBridge.shared.getLaunchAtLoginStatus()
+            let cli = CleanerBridge.shared.getCliStatus()
             await MainActor.run {
                 self.launchAtLogin = startup.enabled
                 self.launchAtLoginDetail = startup.detail
+                self.cliStatus = cli
+            }
+        }
+    }
+
+    public func refreshCliStatus() {
+        self.cliStatus = CleanerBridge.shared.getCliStatus()
+    }
+
+    public func installCliTool() {
+        guard !isUpdatingCli else { return }
+        isUpdatingCli = true
+        Task.detached(priority: .userInitiated) {
+            let res = CleanerBridge.shared.installCliInPath()
+            let updated = CleanerBridge.shared.getCliStatus()
+            await MainActor.run {
+                self.cliStatus = updated
+                self.isUpdatingCli = false
+                self.statusMessage = res.success
+                    ? "Installed brush-cleaner CLI at \(res.message)"
+                    : "CLI install cancelled or failed: \(res.message)"
+            }
+        }
+    }
+
+    public func uninstallCliTool() {
+        guard !isUpdatingCli else { return }
+        isUpdatingCli = true
+        Task.detached(priority: .userInitiated) {
+            let res = CleanerBridge.shared.uninstallCliFromPath()
+            let updated = CleanerBridge.shared.getCliStatus()
+            await MainActor.run {
+                self.cliStatus = updated
+                self.isUpdatingCli = false
+                self.statusMessage = res.success
+                    ? "Removed brush-cleaner CLI from /usr/local/bin"
+                    : "Could not remove CLI: \(res.message)"
             }
         }
     }

@@ -4,11 +4,21 @@ import AppKit
 @main
 struct BrushCleanerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
         WindowGroup(id: "main-window") {
             MainView(state: AppState.shared)
+                .background(
+                    MainWindowBinder { window in
+                        appDelegate.configureMainWindow(window)
+                    }
+                )
                 .onAppear {
+                    let openAction = openWindow
+                    WindowOpenBridge.shared.reopenSceneWindow = {
+                        openAction(id: "main-window")
+                    }
                     Task {
                         await AppState.shared.scanAll()
                     }
@@ -16,6 +26,35 @@ struct BrushCleanerApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 980, height: 640)
+    }
+}
+
+@MainActor
+private final class WindowOpenBridge {
+    static let shared = WindowOpenBridge()
+    var reopenSceneWindow: (() -> Void)?
+}
+
+/// Reliably captures the underlying NSWindow of the SwiftUI WindowGroup as soon as it is mounted.
+private struct MainWindowBinder: NSViewRepresentable {
+    let onWindowAttached: (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { [weak view] in
+            if let window = view?.window {
+                onWindowAttached(window)
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { [weak nsView] in
+            if let window = nsView?.window {
+                onWindowAttached(window)
+            }
+        }
     }
 }
 
@@ -45,9 +84,7 @@ public final class StatusBarController: NSObject {
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            let image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "BrushCleaner")
-            image?.isTemplate = true
-            button.image = image
+            button.image = makeStatusBarIcon(hasAlert: false)
             button.action = #selector(togglePopover(_:))
             button.target = self
         }
@@ -58,16 +95,17 @@ public final class StatusBarController: NSObject {
         pop.animates = true
         pop.contentViewController = NSHostingController(
             rootView: MenuBarPopoverView(state: AppState.shared) { [weak self] in
-                self?.closePopover()
-                AppState.shared.restoreRegularActivationPolicy()
-                if let window = NSApplication.shared.windows.first(where: { $0.canBecomeMain }) {
-                    window.makeKeyAndOrderFront(nil)
-                }
+                self?.openFullApplication()
             }
         )
 
         self.statusItem = item
         self.popover = pop
+    }
+
+    public func openFullApplication() {
+        closePopover()
+        AppDelegate.shared?.presentMainWindow()
     }
 
     private func hideStatusItem() {
@@ -95,16 +133,65 @@ public final class StatusBarController: NSObject {
 
     public func setAlertBadge(_ hasAlert: Bool) {
         guard let button = statusItem?.button else { return }
-        let symbol = hasAlert ? "bell.badge.fill" : "sparkles"
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "BrushCleaner")
-        image?.isTemplate = true
-        button.image = image
+        button.image = makeStatusBarIcon(hasAlert: hasAlert)
+    }
+
+    private func makeStatusBarIcon(hasAlert: Bool) -> NSImage? {
+        let baseIcon: NSImage? = {
+            if let named = NSImage(named: "StatusBarIcon") {
+                return named
+            }
+            if let resPath = Bundle.main.path(forResource: "StatusBarIcon@2x", ofType: "png"),
+               let img = NSImage(contentsOfFile: resPath) {
+                return img
+            }
+            let devFallbacks = [
+                "assets/StatusBarIcon@2x.png",
+                "../../assets/StatusBarIcon@2x.png"
+            ]
+            for rel in devFallbacks {
+                if FileManager.default.fileExists(atPath: rel),
+                   let img = NSImage(contentsOfFile: rel) {
+                    return img
+                }
+            }
+            return NSImage(systemSymbolName: "paintbrush.pointed.fill", accessibilityDescription: "BrushCleaner")
+        }()
+
+        guard let source = baseIcon else { return nil }
+        let targetSize = NSSize(width: 18, height: 18)
+
+        let rendered = NSImage(size: targetSize, flipped: false) { rect in
+            source.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1.0)
+            if hasAlert {
+                // Clear cut-out ring + solid template dot in top-right corner
+                let dotRect = NSRect(x: 12.0, y: 12.0, width: 5.0, height: 5.0)
+                let cutRect = dotRect.insetBy(dx: -1.0, dy: -1.0)
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current?.compositingOperation = .copy
+                NSColor.clear.set()
+                NSBezierPath(ovalIn: cutRect).fill()
+                NSGraphicsContext.restoreGraphicsState()
+                NSColor.black.set()
+                NSBezierPath(ovalIn: dotRect).fill()
+            }
+            return true
+        }
+        rendered.isTemplate = true
+        return rendered
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    static weak var shared: AppDelegate?
+    private var mainWindow: NSWindow?
+
+    override init() {
+        super.init()
+        AppDelegate.shared = self
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Ensure bare SwiftPM executables appear in the Dock and bring the main UI window to the front
         NSApp.setActivationPolicy(.regular)
         applyCustomAppIconIfNeeded()
         NSApp.activate(ignoringOtherApps: true)
@@ -118,12 +205,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
 
-        DispatchQueue.main.async {
-            if let window = NSApplication.shared.windows.first(where: { $0.identifier?.rawValue == "main-window" || $0.canBecomeMain }) {
-                window.delegate = self
-                window.isMovableByWindowBackground = true
-                window.titlebarAppearsTransparent = true
-                window.backgroundColor = NSColor(red: 0.08, green: 0.07, blue: 0.15, alpha: 1.0)
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if let window = self.findCandidateMainWindow() {
+                self.configureMainWindow(window)
                 window.center()
                 window.makeKeyAndOrderFront(nil)
             }
@@ -131,8 +216,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    func configureMainWindow(_ window: NSWindow) {
+        guard mainWindow !== window else { return }
+        mainWindow = window
+        window.delegate = self
+        window.isReleasedWhenClosed = false
+        window.isMovableByWindowBackground = true
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = NSColor(red: 0.08, green: 0.07, blue: 0.15, alpha: 1.0)
+    }
+
+    private func findCandidateMainWindow() -> NSWindow? {
+        if let mainWindow = mainWindow {
+            return mainWindow
+        }
+        return NSApplication.shared.windows.first { win in
+            !(win is NSPanel)
+                && !win.className.contains("StatusBar")
+                && !win.className.contains("Popover")
+        }
+    }
+
+    @MainActor
+    func presentMainWindow() {
+        AppState.shared.restoreRegularActivationPolicy()
+        applyCustomAppIconIfNeeded()
+
+        // Allow one runloop tick after switching activationPolicy(.regular) so macOS promotes the window cleanly
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if let window = self.findCandidateMainWindow() {
+                if window.isMiniaturized {
+                    window.deminiaturize(nil)
+                }
+                window.orderFrontRegardless()
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                WindowOpenBridge.shared.reopenSceneWindow?()
+            }
+            NSRunningApplication.current.activate(options: [.activateAllWindows])
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
     private func applyCustomAppIconIfNeeded() {
-        // When running as a bare SwiftPM debug binary (outside a .app bundle), load the custom icon for the Dock
         if let bundleIcon = Bundle.main.path(forResource: "AppIcon", ofType: "icns"),
            let img = NSImage(contentsOfFile: bundleIcon) {
             NSApp.applicationIconImage = img
@@ -157,6 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Only hide to Menu Bar if the Status Bar Widget is enabled; otherwise allow normal close/quit
         let showWidget = UserDefaults.standard.object(forKey: "brushcleaner.showMenuBarWidget") as? Bool ?? true
         if showWidget {
+            configureMainWindow(sender)
             AppState.shared.optimizeMemoryOnWindowClose()
             sender.orderOut(nil)
             return false
@@ -166,9 +294,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag {
-            AppState.shared.restoreRegularActivationPolicy()
-            if let window = NSApplication.shared.windows.first(where: { $0.canBecomeMain }) {
-                window.makeKeyAndOrderFront(nil)
+            Task { @MainActor in
+                self.presentMainWindow()
             }
         }
         return true

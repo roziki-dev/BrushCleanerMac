@@ -466,6 +466,46 @@ public enum L10n {
             t(l, en: "Open Log", id: "Buka Log")
         }
 
+        public static func cliSection(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Command Line Tool (Optional)", id: "Command Line Tool (Opsional)")
+        }
+
+        public static func cliTitle(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Install 'brush-cleaner' in PATH", id: "Pasang 'brush-cleaner' di PATH")
+        }
+
+        public static func cliSubtitle(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Run scans and cleanups from Terminal. Optional — BrushCleanerMac works completely standalone even without the CLI installed.",
+                id: "Jalankan scan dan pembersihan dari Terminal. Opsional — aplikasi tetap berjalan penuh walau CLI tidak dipasang."
+            )
+        }
+
+        public static func cliInstalledAt(_ path: String, _ l: ResolvedLanguage) -> String {
+            t(l, en: "Installed at \(path)", id: "Terpasang di \(path)")
+        }
+
+        public static func cliInstalledHomebrew(_ path: String, _ l: ResolvedLanguage) -> String {
+            t(l, en: "Managed by Homebrew (\(path))", id: "Dikelola oleh Homebrew (\(path))")
+        }
+
+        public static func cliNotInstalled(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Not installed in PATH (App works normally)", id: "Belum terpasang di PATH (Aplikasi tetap berjalan normal)")
+        }
+
+        public static func installCliButton(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Install CLI", id: "Pasang CLI")
+        }
+
+        public static func uninstallCliButton(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Uninstall CLI", id: "Hapus CLI")
+        }
+
+        public static func homebrewBadge(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Homebrew", id: "Homebrew")
+        }
+
         public static func aboutSection(_ l: ResolvedLanguage) -> String {
             t(l, en: "About BrushCleaner", id: "Tentang BrushCleaner")
         }

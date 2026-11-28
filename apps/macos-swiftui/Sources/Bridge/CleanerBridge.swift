@@ -445,4 +445,155 @@ public final class CleanerBridge: @unchecked Sendable {
             return (false, "Disabled")
         }
     }
+
+    // MARK: - Optional CLI (`brush-cleaner`) PATH Installer
+
+    public struct CliStatus: Sendable {
+        public let isInstalled: Bool
+        public let isHomebrewManaged: Bool
+        public let installedPath: String?
+        public let bundledSourcePath: String?
+    }
+
+    private let usrLocalCliPath = "/usr/local/bin/brush-cleaner"
+    private let homebrewCliPath = "/opt/homebrew/bin/brush-cleaner"
+
+    /// Locate the bundled `brush-cleaner` binary inside the .app bundle (or local build output in dev mode)
+    public func resolveBundledCliPath() -> String? {
+        let fm = FileManager.default
+        var candidates: [String] = []
+
+        if let execDir = Bundle.main.executableURL?.deletingLastPathComponent().path {
+            candidates.append((execDir as NSString).appendingPathComponent("brush-cleaner"))
+        }
+        candidates.append("/Applications/BrushCleanerMac.app/Contents/MacOS/brush-cleaner")
+        candidates.append("dist/brush-cleaner")
+        candidates.append("target/release/brush-cleaner")
+        candidates.append("target/debug/brush-cleaner")
+        candidates.append("../../dist/brush-cleaner")
+        candidates.append("../../target/release/brush-cleaner")
+        candidates.append("../../target/debug/brush-cleaner")
+
+        for candidate in candidates {
+            let absPath = URL(fileURLWithPath: candidate).standardizedFileURL.path
+            if fm.isExecutableFile(atPath: absPath) {
+                return absPath
+            }
+        }
+        return nil
+    }
+
+    public func getCliStatus() -> CliStatus {
+        let fm = FileManager.default
+        let bundled = resolveBundledCliPath()
+
+        if fm.isExecutableFile(atPath: usrLocalCliPath) {
+            return CliStatus(
+                isInstalled: true,
+                isHomebrewManaged: false,
+                installedPath: usrLocalCliPath,
+                bundledSourcePath: bundled
+            )
+        }
+        if fm.isExecutableFile(atPath: homebrewCliPath) {
+            return CliStatus(
+                isInstalled: true,
+                isHomebrewManaged: true,
+                installedPath: homebrewCliPath,
+                bundledSourcePath: bundled
+            )
+        }
+        return CliStatus(
+            isInstalled: false,
+            isHomebrewManaged: false,
+            installedPath: nil,
+            bundledSourcePath: bundled
+        )
+    }
+
+    /// Symlink the bundled `brush-cleaner` binary to `/usr/local/bin/brush-cleaner` (with macOS Admin Auth fallback)
+    public func installCliInPath() -> (success: Bool, message: String) {
+        guard let sourcePath = resolveBundledCliPath() else {
+            return (false, "Bundled brush-cleaner binary not found")
+        }
+
+        let fm = FileManager.default
+        let binDir = "/usr/local/bin"
+
+        // Pass 1: Attempt direct user-level symlink if /usr/local/bin is writable
+        do {
+            if !fm.fileExists(atPath: binDir) {
+                try fm.createDirectory(atPath: binDir, withIntermediateDirectories: true)
+            }
+            if fm.fileExists(atPath: usrLocalCliPath) || (try? fm.destinationOfSymbolicLink(atPath: usrLocalCliPath)) != nil {
+                try fm.removeItem(atPath: usrLocalCliPath)
+            }
+            try fm.createSymbolicLink(atPath: usrLocalCliPath, withDestinationPath: sourcePath)
+            logActivity(level: "SETTINGS", message: "Installed CLI symlink: \(usrLocalCliPath) -> \(sourcePath)")
+            return (true, usrLocalCliPath)
+        } catch {
+            // Pass 2: Prompt macOS Admin Auth via osascript
+            let cmd = "mkdir -p /usr/local/bin && ln -sf \(shellQuote(sourcePath)) \(shellQuote(usrLocalCliPath))"
+            let escaped = cmd
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+
+            let osa = Process()
+            osa.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            osa.arguments = ["-e", "do shell script \"\(escaped)\" with administrator privileges"]
+            let errPipe = Pipe()
+            osa.standardError = errPipe
+            osa.standardOutput = FileHandle.nullDevice
+
+            do {
+                try osa.run()
+                osa.waitUntilExit()
+            } catch {
+                logActivity(level: "ERROR", message: "CLI install osascript failed: \(error.localizedDescription)")
+                return (false, error.localizedDescription)
+            }
+
+            if fm.isExecutableFile(atPath: usrLocalCliPath) {
+                logActivity(level: "SETTINGS", message: "Installed CLI symlink [Admin]: \(usrLocalCliPath) -> \(sourcePath)")
+                return (true, usrLocalCliPath)
+            } else {
+                let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                let errMsg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Authorization cancelled"
+                return (false, errMsg)
+            }
+        }
+    }
+
+    /// Remove `/usr/local/bin/brush-cleaner` symlink
+    public func uninstallCliFromPath() -> (success: Bool, message: String) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: usrLocalCliPath) || (try? fm.destinationOfSymbolicLink(atPath: usrLocalCliPath)) != nil else {
+            return (true, "Already removed")
+        }
+
+        do {
+            try fm.removeItem(atPath: usrLocalCliPath)
+            logActivity(level: "SETTINGS", message: "Removed CLI symlink: \(usrLocalCliPath)")
+            return (true, "Removed")
+        } catch {
+            let cmd = "rm -f \(shellQuote(usrLocalCliPath))"
+            let escaped = cmd
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+
+            let osa = Process()
+            osa.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            osa.arguments = ["-e", "do shell script \"\(escaped)\" with administrator privileges"]
+            osa.standardOutput = FileHandle.nullDevice
+            osa.standardError = FileHandle.nullDevice
+            try? osa.run()
+            osa.waitUntilExit()
+
+            if !fm.fileExists(atPath: usrLocalCliPath) {
+                logActivity(level: "SETTINGS", message: "Removed CLI symlink [Admin]: \(usrLocalCliPath)")
+                return (true, "Removed")
+            }
+            return (false, "Could not remove \(usrLocalCliPath)")
+        }
+    }
 }

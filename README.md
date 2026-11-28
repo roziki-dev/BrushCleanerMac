@@ -118,6 +118,7 @@ brew update && brew upgrade --cask brush-cleaner --no-quarantine
    xattr -cr /Applications/BrushCleanerMac.app
    ```
    *(Or right-click **BrushCleanerMac.app** → **Open**).*
+4. **Optional CLI (`brush-cleaner`):** The app runs 100% standalone without the CLI. If you also want the `brush-cleaner` terminal command after dragging `.app`, open **BrushCleanerMac → Settings → Command Line Tool → Install CLI** to link it to `/usr/local/bin/brush-cleaner` in 1 click.
 
 ---
 
