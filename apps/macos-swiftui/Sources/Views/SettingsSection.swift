@@ -6,6 +6,16 @@ public struct SettingsSection: View {
 
     private var l: ResolvedLanguage { state.lang }
 
+    private var cliStatusDescription: String {
+        if state.cliStatus.isHomebrewManaged, let path = state.cliStatus.installedPath {
+            return L10n.Settings.cliInstalledHomebrew(path, l)
+        }
+        if state.cliStatus.isInstalled, let path = state.cliStatus.installedPath {
+            return L10n.Settings.cliInstalledAt(path, l)
+        }
+        return L10n.Settings.cliNotInstalled(l)
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             // Header
@@ -32,65 +42,6 @@ public struct SettingsSection: View {
 
             ScrollView {
                 VStack(spacing: 14) {
-                    // 0. Language Card
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(L10n.Settings.languageSection(l))
-                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.92))
-
-                        HStack(spacing: 14) {
-                            IconBadgeView(
-                                systemName: "globe",
-                                gradient: BrushTheme.settingsGradient,
-                                size: 34
-                            )
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(L10n.Settings.appLanguageTitle(l))
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundColor(.white)
-                                Text(L10n.Settings.appLanguageSubtitle(l))
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(BrushTheme.subtleText)
-                            }
-                            Spacer()
-                        }
-
-                        HStack(spacing: 8) {
-                            ForEach(AppLanguage.allCases) { option in
-                                let isSelected = state.appLanguage == option
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.16)) {
-                                        state.appLanguage = option
-                                    }
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                            .font(.system(size: 13))
-                                            .foregroundStyle(isSelected ? AnyShapeStyle(BrushTheme.settingsGradient) : AnyShapeStyle(Color.white.opacity(0.35)))
-                                        Text(option.displayName(in: l))
-                                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium, design: .rounded))
-                                            .foregroundColor(isSelected ? .white : .white.opacity(0.78))
-                                            .lineLimit(1)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 9)
-                                    .padding(.horizontal, 10)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(isSelected ? Color.white.opacity(0.14) : Color.white.opacity(0.05))
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .strokeBorder(isSelected ? Color.purple.opacity(0.6) : Color.white.opacity(0.1), lineWidth: 1)
-                                    )
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .glassCard(cornerRadius: 16, padding: 18)
-
                     // 1. Menu Bar, Startup & Watcher Card
                     VStack(alignment: .leading, spacing: 14) {
                         Text(L10n.Settings.generalSection(l))
@@ -219,10 +170,116 @@ public struct SettingsSection: View {
                                 .tint(.pink)
                         }
                         .padding(.vertical, 4)
+
+                        Divider()
+                            .overlay(Color.white.opacity(0.08))
+
+                        // Compact Language Dropdown Row
+                        HStack(spacing: 14) {
+                            IconBadgeView(
+                                systemName: "globe",
+                                gradient: BrushTheme.settingsGradient,
+                                size: 34
+                            )
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.Settings.languageSection(l))
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundColor(.white)
+                                Text(L10n.Settings.appLanguageSubtitle(l))
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(BrushTheme.subtleText)
+                            }
+                            Spacer()
+
+                            Menu {
+                                ForEach(AppLanguage.allCases) { option in
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.15)) {
+                                            state.appLanguage = option
+                                        }
+                                    } label: {
+                                        if state.appLanguage == option {
+                                            Label(option.displayName(in: l), systemImage: "checkmark")
+                                        } else {
+                                            Text(option.displayName(in: l))
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(state.appLanguage.displayName(in: l))
+                                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.92))
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundColor(BrushTheme.subtleText)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(Color.white.opacity(0.08)))
+                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                            }
+                            .menuStyle(.borderlessButton)
+                            .fixedSize()
+                        }
+                        .padding(.vertical, 4)
                     }
                     .glassCard(cornerRadius: 16, padding: 18)
 
-                    // 3. System Access & Logs Card
+                    // 3. Command Line Tool (Optional) Card
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(L10n.Settings.cliSection(l))
+                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                            .foregroundColor(.white.opacity(0.92))
+
+                        HStack(spacing: 14) {
+                            IconBadgeView(
+                                systemName: "terminal.fill",
+                                gradient: BrushTheme.junkGradient,
+                                size: 34
+                            )
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(L10n.Settings.cliTitle(l))
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundColor(.white)
+                                Text(L10n.Settings.cliSubtitle(l))
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(BrushTheme.subtleText)
+                                Text(cliStatusDescription)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundColor(state.cliStatus.isInstalled ? Color(red: 0.20, green: 0.85, blue: 0.58) : BrushTheme.mutedText)
+                            }
+                            Spacer()
+
+                            if state.isUpdatingCli {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else if state.cliStatus.isHomebrewManaged {
+                                Text(L10n.Settings.homebrewBadge(l))
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .foregroundColor(Color(red: 0.20, green: 0.85, blue: 0.58))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(Color.green.opacity(0.16)))
+                            } else if state.cliStatus.isInstalled {
+                                Button(L10n.Settings.uninstallCliButton(l)) {
+                                    state.uninstallCliTool()
+                                }
+                                .buttonStyle(GlassButtonStyle())
+                            } else {
+                                Button(L10n.Settings.installCliButton(l)) {
+                                    state.installCliTool()
+                                }
+                                .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.junkGradient, glowColor: .cyan))
+                                .disabled(state.cliStatus.bundledSourcePath == nil)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .glassCard(cornerRadius: 16, padding: 18)
+
+                    // 4. System Access & Logs Card
                     VStack(alignment: .leading, spacing: 14) {
                         Text(L10n.Settings.securitySection(l))
                             .font(.system(size: 13.5, weight: .semibold, design: .rounded))

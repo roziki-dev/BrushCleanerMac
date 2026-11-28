@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-0.1.3}"
+VERSION="${1:-0.1.4}"
 DIST_DIR="$PROJECT_ROOT/dist"
 APP_BUNDLE="$DIST_DIR/BrushCleanerMac.app"
 
@@ -13,6 +13,13 @@ cd "$PROJECT_ROOT"
 cargo build --release -p cleaner-ffi
 mkdir -p "$PROJECT_ROOT/apps/macos-swiftui/Libs"
 cp "$PROJECT_ROOT/target/release/libcleaner_ffi.a" "$PROJECT_ROOT/apps/macos-swiftui/Libs/libcleaner_ffi.a"
+
+if [ ! -f "$DIST_DIR/brush-cleaner" ]; then
+  echo "==> Building Rust brush-cleaner CLI (Release)..."
+  cargo build --release -p cleaner-cli
+  cp "$PROJECT_ROOT/target/release/brush-cleaner" "$DIST_DIR/brush-cleaner"
+  chmod +x "$DIST_DIR/brush-cleaner"
+fi
 
 echo "==> Building BrushCleanerMac SwiftUI app (Release, statically linked with Rust core)..."
 cd "$PROJECT_ROOT/apps/macos-swiftui"
@@ -31,9 +38,32 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp "$SWIFT_BIN" "$APP_BUNDLE/Contents/MacOS/BrushCleanerMac"
 chmod +x "$APP_BUNDLE/Contents/MacOS/BrushCleanerMac"
 
-if [ -f "$PROJECT_ROOT/assets/AppIcon.icns" ]; then
+if [ -f "$DIST_DIR/brush-cleaner" ]; then
+  cp "$DIST_DIR/brush-cleaner" "$APP_BUNDLE/Contents/MacOS/brush-cleaner"
+  chmod +x "$APP_BUNDLE/Contents/MacOS/brush-cleaner"
+fi
+
+if [ -d "$PROJECT_ROOT/assets/Assets.xcassets" ] && command -v xcrun >/dev/null 2>&1; then
+  echo "==> Compiling Assets.xcassets into Assets.car & AppIcon.icns..."
+  xcrun actool "$PROJECT_ROOT/assets/Assets.xcassets" \
+    --compile "$APP_BUNDLE/Contents/Resources" \
+    --platform macosx \
+    --minimum-deployment-target 13.0 \
+    --app-icon AppIcon \
+    --output-partial-info-plist "$DIST_DIR/assetcatalog_info.plist"
+  rm -f "$DIST_DIR/assetcatalog_info.plist"
+fi
+
+if [ ! -f "$APP_BUNDLE/Contents/Resources/AppIcon.icns" ] && [ -f "$PROJECT_ROOT/assets/AppIcon.icns" ]; then
   cp "$PROJECT_ROOT/assets/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 fi
+
+if [ -f "$PROJECT_ROOT/assets/StatusBarIcon.png" ]; then
+  cp "$PROJECT_ROOT/assets/StatusBarIcon.png" "$APP_BUNDLE/Contents/Resources/StatusBarIcon.png"
+  cp "$PROJECT_ROOT/assets/StatusBarIcon@2x.png" "$APP_BUNDLE/Contents/Resources/StatusBarIcon@2x.png"
+fi
+
+printf "APPL????" > "$APP_BUNDLE/Contents/PkgInfo"
 
 if [ -d "$PROJECT_ROOT/rules" ]; then
   cp -R "$PROJECT_ROOT/rules" "$APP_BUNDLE/Contents/Resources/rules"
@@ -50,6 +80,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <string>BrushCleanerMac</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
+    <key>CFBundleIconName</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.brushcleaner.mac</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -63,7 +95,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundleShortVersionString</key>
     <string>${VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>4</string>
+    <string>5</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>
