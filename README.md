@@ -1,7 +1,7 @@
 # BrushCleanerMac
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-0.1.4-purple.svg)]()
+[![Version](https://img.shields.io/badge/Version-0.1.5-purple.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-macOS%2013.0%2B-lightgrey.svg)](https://apple.com)
 [![Architecture](https://img.shields.io/badge/Architecture-Apple%20Silicon%20%26%20Intel-green.svg)]()
 
@@ -171,7 +171,7 @@ cargo run -p cleaner-cli -- watch
 ### Package `.app` & `.dmg` Locally (Release)
 ```bash
 # Automatically builds Rust release static lib, SwiftUI release app, BrushCleanerMac.app & .dmg
-./scripts/package_app.sh 0.1.4
+./scripts/package_app.sh 0.1.5
 ```
 
 ---
