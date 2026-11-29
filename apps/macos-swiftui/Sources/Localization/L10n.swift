@@ -43,7 +43,7 @@ public enum L10n {
         }
 
         public static func scanningTitle(_ l: ResolvedLanguage) -> String {
-            t(l, en: "Scanning Your Mac...", id: "Memindai Mac Kamu...")
+            t(l, en: "Scanning...", id: "Sedang memindai...")
         }
 
         public static func cleaningTitle(_ l: ResolvedLanguage) -> String {
@@ -56,6 +56,10 @@ public enum L10n {
 
         public static func pleaseWait(_ l: ResolvedLanguage) -> String {
             t(l, en: "Please wait until the process completes...", id: "Mohon tunggu hingga proses selesai...")
+        }
+
+        public static func cleanFailed(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Could not move items to Trash. Check Full Disk Access in Settings.", id: "Gagal memindahkan item ke Trash. Periksa izin Full Disk Access di Pengaturan.")
         }
 
         public static func snowOn(_ l: ResolvedLanguage) -> String {
@@ -175,6 +179,10 @@ public enum L10n {
 
         public static func cleanAmount(_ size: String, _ l: ResolvedLanguage) -> String {
             t(l, en: "Clean \(size)", id: "Bersihkan \(size)")
+        }
+
+        public static func cleanFailedShort(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Clean Failed", id: "Pembersihan Gagal")
         }
     }
 
