@@ -13,6 +13,12 @@ public struct MainView: View {
         return L10n.Common.scanningTitle(state.lang)
     }
 
+    private var busyIconName: String {
+        if state.isCleaning { return "sparkles" }
+        if state.isFreeingMemory { return "memorychip.fill" }
+        return "magnifyingglass"
+    }
+
     private var busyGradient: LinearGradient {
         if state.isFreeingMemory { return BrushTheme.memoryGradient }
         return state.selectedSection.gradient
@@ -125,6 +131,7 @@ public struct MainView: View {
                 title: busyTitle,
                 message: state.statusMessage,
                 gradient: busyGradient,
+                iconName: busyIconName,
                 lang: state.lang
             )
             .transition(.opacity)

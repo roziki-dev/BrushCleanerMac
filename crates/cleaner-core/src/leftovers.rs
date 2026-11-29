@@ -166,6 +166,33 @@ pub fn scan_orphaned_leftovers(custom_rules: &[CustomRule]) -> Vec<AppLeftover> 
 
     let library = home.join("Library");
     let mut orphaned_apps: Vec<AppLeftover> = Vec::new();
+    let mut seen_paths: HashSet<String> = HashSet::new();
+
+    // Process custom TOML rules first (only for uninstalled apps) and record matched paths
+    // so generic ~/Library scans below never emit duplicate rows or double-count bytes.
+    for rule in custom_rules {
+        if is_rule_app_installed(rule, &installed_ids) {
+            continue;
+        }
+
+        let rule_items: Vec<LeftoverItem> = crate::rules::scan_rule_leftovers(rule)
+            .into_iter()
+            .filter(|item| seen_paths.insert(item.path.clone()))
+            .collect();
+
+        if !rule_items.is_empty() {
+            let total: u64 = rule_items.iter().map(|i| i.size_bytes).sum();
+            orphaned_apps.push(AppLeftover {
+                app_name: rule.app.name.clone(),
+                bundle_id: rule.app.bundle_id.clone().unwrap_or_default(),
+                icon_path: None,
+                app_path: None,
+                items: rule_items,
+                total_bytes: total,
+                safety: SafetyLevel::Review,
+            });
+        }
+    }
 
     let scan_dirs = [
         (library.join("Containers"), "Sandbox Container"),
@@ -184,12 +211,10 @@ pub fn scan_orphaned_leftovers(custom_rules: &[CustomRule]) -> Vec<AppLeftover> 
                 let name = entry.file_name().to_string_lossy().to_string();
                 let lower_name = name.to_lowercase();
 
-                // Skip Apple system items and whitelisted prefixes
                 if is_system_or_whitelisted(&lower_name) {
                     continue;
                 }
 
-                // Check if this appears to be a reverse-DNS bundle identifier (e.g. com.*, io.*, org.*)
                 let is_bundle_format = lower_name.starts_with("com.")
                     || lower_name.starts_with("io.")
                     || lower_name.starts_with("org.")
@@ -203,6 +228,10 @@ pub fn scan_orphaned_leftovers(custom_rules: &[CustomRule]) -> Vec<AppLeftover> 
 
                     if !installed_ids.contains(clean_id) {
                         let path = entry.path();
+                        let path_str = path.to_string_lossy().to_string();
+                        if !seen_paths.insert(path_str.clone()) {
+                            continue;
+                        }
                         let size = calculate_path_size(&path);
                         if size > 0 {
                             orphaned_apps.push(AppLeftover {
@@ -211,7 +240,7 @@ pub fn scan_orphaned_leftovers(custom_rules: &[CustomRule]) -> Vec<AppLeftover> 
                                 icon_path: None,
                                 app_path: None,
                                 items: vec![LeftoverItem {
-                                    path: path.to_string_lossy().to_string(),
+                                    path: path_str,
                                     size_bytes: size,
                                     category: category.to_string(),
                                 }],
@@ -225,24 +254,22 @@ pub fn scan_orphaned_leftovers(custom_rules: &[CustomRule]) -> Vec<AppLeftover> 
         }
     }
 
-    // Process custom TOML rules for orphaned apps
-    for rule in custom_rules {
-        let rule_items = crate::rules::scan_rule_leftovers(rule);
-        if !rule_items.is_empty() {
-            let total: u64 = rule_items.iter().map(|i| i.size_bytes).sum();
-            orphaned_apps.push(AppLeftover {
-                app_name: rule.app.name.clone(),
-                bundle_id: rule.app.bundle_id.clone().unwrap_or_default(),
-                icon_path: None,
-                app_path: None,
-                items: rule_items,
-                total_bytes: total,
-                safety: SafetyLevel::Review,
-            });
-        }
-    }
-
     orphaned_apps
+}
+
+fn is_rule_app_installed(rule: &CustomRule, installed_ids: &HashSet<String>) -> bool {
+    let by_id = rule
+        .app
+        .bundle_id
+        .as_ref()
+        .is_some_and(|bid| installed_ids.contains(&bid.to_lowercase()));
+
+    let by_prefix = rule.app.bundle_prefix.as_ref().is_some_and(|prefix| {
+        let lower_prefix = prefix.to_lowercase();
+        installed_ids.iter().any(|id| id.starts_with(&lower_prefix))
+    });
+
+    by_id || by_prefix
 }
 
 fn is_system_or_whitelisted(name: &str) -> bool {
@@ -254,4 +281,68 @@ fn is_system_or_whitelisted(name: &str) -> bool {
         || lower.starts_with("system.")
         || lower == ".ds_store"
         || lower == "crashreporter"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::{RuleApp, RuleLeftovers};
+
+    fn make_rule(bundle_id: Option<&str>, bundle_prefix: Option<&str>, paths: Vec<&str>) -> CustomRule {
+        CustomRule {
+            app: RuleApp {
+                name: "Test App".to_string(),
+                bundle_id: bundle_id.map(|s| s.to_string()),
+                bundle_prefix: bundle_prefix.map(|s| s.to_string()),
+            },
+            leftovers: RuleLeftovers {
+                paths: paths.into_iter().map(|s| s.to_string()).collect(),
+                category: Some("Test".to_string()),
+            },
+        }
+    }
+
+    #[test]
+    fn test_is_rule_app_installed_matches_id_and_prefix_case_insensitively() {
+        let installed: HashSet<String> = [
+            "com.apple.dt.xcode".to_string(),
+            "com.jetbrains.intellij".to_string(),
+        ]
+        .into_iter()
+        .collect();
+
+        let xcode_rule = make_rule(Some("com.apple.dt.Xcode"), None, vec![]);
+        assert!(is_rule_app_installed(&xcode_rule, &installed));
+
+        let jetbrains_rule = make_rule(None, Some("com.JetBrains."), vec![]);
+        assert!(is_rule_app_installed(&jetbrains_rule, &installed));
+
+        let docker_rule = make_rule(Some("com.docker.docker"), None, vec![]);
+        assert!(!is_rule_app_installed(&docker_rule, &installed));
+    }
+
+    #[test]
+    fn test_seen_paths_prevents_duplicate_orphan_items() {
+        let tmp = std::env::temp_dir().join(format!("brushcleaner_test_{}", std::process::id()));
+        let shared = tmp.join("com.docker.docker");
+        std::fs::create_dir_all(&shared).unwrap();
+        std::fs::write(shared.join("data.bin"), b"1234").unwrap();
+
+        let shared_str = shared.to_string_lossy().to_string();
+        let rule = make_rule(Some("com.docker.docker"), None, vec![&shared_str]);
+
+        let mut seen_paths = HashSet::new();
+        let rule_items: Vec<LeftoverItem> = crate::rules::scan_rule_leftovers(&rule)
+            .into_iter()
+            .filter(|item| seen_paths.insert(item.path.clone()))
+            .collect();
+
+        assert_eq!(rule_items.len(), 1);
+        // Subsequent generic scan encountering the same path is skipped
+        assert!(!seen_paths.insert(shared_str));
+
+        let _ = std::fs::remove_file(shared.join("data.bin"));
+        let _ = std::fs::remove_dir(&shared);
+        let _ = std::fs::remove_dir(&tmp);
+    }
 }

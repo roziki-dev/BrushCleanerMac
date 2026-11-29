@@ -4,10 +4,6 @@ public struct SmartCareSection: View {
     @ObservedObject var state: AppState
     @State private var pulseAnimation = false
 
-    private var selectedTotalBytes: UInt64 {
-        state.selectedJunkBytes + state.selectedOrphanBytes
-    }
-
     public var body: some View {
         VStack(spacing: 24) {
             Spacer(minLength: 10)
@@ -79,13 +75,13 @@ public struct SmartCareSection: View {
                 // Orb inner content
                 VStack(spacing: 6) {
                     if state.isScanning || state.isCleaning {
-                        ProgressView()
-                            .scaleEffect(1.3)
-                            .tint(.white)
+                        Image(systemName: state.isScanning ? "magnifyingglass" : "sparkles")
+                            .font(.system(size: 32, weight: .semibold))
+                            .foregroundStyle(BrushTheme.smartCareGradient)
                         Text(state.isScanning ? L10n.SmartCare.scanning(state.lang) : L10n.SmartCare.cleaning(state.lang))
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .foregroundColor(.white.opacity(0.9))
-                            .padding(.top, 6)
+                            .padding(.top, 4)
                     } else if let result = state.lastCleanResult {
                         Image(systemName: "checkmark.seal.fill")
                             .font(.system(size: 38))
@@ -101,7 +97,7 @@ public struct SmartCareSection: View {
                         Image(systemName: "gauge.medium")
                             .font(.system(size: 34, weight: .semibold))
                             .foregroundStyle(BrushTheme.smartCareGradient)
-                        Text(ByteFormatter.format(state.totalReclaimableBytes))
+                        Text(ByteFormatter.format(state.safeSmartCareBytes))
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
                             .monospacedDigit()
@@ -160,11 +156,11 @@ public struct SmartCareSection: View {
                 .buttonStyle(GlassButtonStyle())
                 .disabled(state.isScanning || state.isCleaning)
 
-                if selectedTotalBytes > 0 && !state.isScanning {
+                if state.safeSmartCareBytes > 0 && !state.isScanning {
                     Button {
                         Task { await state.cleanAllSmartCare() }
                     } label: {
-                        Label(L10n.SmartCare.cleanAmount(ByteFormatter.format(selectedTotalBytes), state.lang), systemImage: "paintbrush.pointed.fill")
+                        Label(L10n.SmartCare.cleanAmount(ByteFormatter.format(state.safeSmartCareBytes), state.lang), systemImage: "paintbrush.pointed.fill")
                             .padding(.horizontal, 8)
                     }
                     .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.smartCareGradient, glowColor: .pink))

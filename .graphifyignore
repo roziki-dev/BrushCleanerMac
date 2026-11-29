@@ -1,0 +1,4 @@
+.agents/
+target/
+dist/
+.ruby-lsp/

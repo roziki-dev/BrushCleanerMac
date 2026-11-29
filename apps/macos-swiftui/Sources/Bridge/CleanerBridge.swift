@@ -94,7 +94,7 @@ public final class CleanerBridge: @unchecked Sendable {
     }
 
     /// Scan orphaned leftovers + community TOML rules via Rust `cleaner_core::scan_orphaned_leftovers`
-    public func scanOrphaned(installedIds: Set<String>) async -> [AppLeftover] {
+    public func scanOrphaned() async -> [AppLeftover] {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let rulesDir = self.rulesDirectoryPath
@@ -165,8 +165,14 @@ public final class CleanerBridge: @unchecked Sendable {
                 let freedBytes = rustRes.freedBytes
                 var finalFailedPaths: [String] = []
 
-                // Pass 2: If Rust failed on root-owned /Applications/*.app, prompt macOS Admin Auth once to move safely to ~/.Trash
-                let pendingAdminPaths = rustRes.failedPaths.filter { FileManager.default.fileExists(atPath: $0) }
+                // Pass 2: If Rust failed on root-owned system paths outside $HOME (e.g. /Applications/*.app),
+                // prompt macOS Admin Auth once to move safely to ~/.Trash. Skip ~/Library paths (TCC requires Full Disk Access, not root).
+                let homePrefix = FileManager.default.homeDirectoryForCurrentUser.path + "/"
+                let pendingAdminPaths = rustRes.failedPaths.filter {
+                    !$0.hasPrefix(homePrefix) && FileManager.default.fileExists(atPath: $0)
+                }
+                let nonAdminFailedPaths = rustRes.failedPaths.filter { $0.hasPrefix(homePrefix) }
+                finalFailedPaths.append(contentsOf: nonAdminFailedPaths)
                 if !pendingAdminPaths.isEmpty {
                     let trashDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash").path
                     let timestamp = Int(Date().timeIntervalSince1970)

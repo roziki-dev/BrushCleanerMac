@@ -78,8 +78,18 @@ public struct JunkCleanerSection: View {
                 }
 
                 // Bottom Action Bar
+                let totalJunkCount = summary.systemJunk.count + summary.developerJunk.count
+                let allJunkSelected = totalJunkCount > 0 && state.selectedJunkPaths.count == totalJunkCount
+
                 HStack(spacing: 12) {
-                    if let result = state.lastCleanResult {
+                    if totalJunkCount > 0 {
+                        Button(allJunkSelected ? L10n.Common.deselectAll(state.lang) : L10n.Common.selectAll(state.lang)) {
+                            state.toggleSelectAllJunk()
+                        }
+                        .buttonStyle(GlassButtonStyle())
+                    }
+
+                    if let result = state.lastCleanResult, state.selectedJunkPaths.isEmpty {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundColor(Color(red: 0.20, green: 0.85, blue: 0.58))
@@ -146,6 +156,7 @@ private struct JunkGroupCard: View {
 
             ForEach(items) { item in
                 let isSelected = state.selectedJunkPaths.contains(item.path)
+                let style = styleForItem(item)
                 Button {
                     state.toggleJunkSelection(item.path)
                 } label: {
@@ -154,10 +165,14 @@ private struct JunkGroupCard: View {
                             .font(.system(size: 17))
                             .foregroundStyle(isSelected ? AnyShapeStyle(BrushTheme.junkGradient) : AnyShapeStyle(Color.white.opacity(0.3)))
 
-                        Image(systemName: iconForCategory(item.name))
-                            .font(.system(size: 15))
-                            .foregroundColor(.cyan)
-                            .frame(width: 24)
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(style.color.opacity(0.16))
+                                .frame(width: 28, height: 28)
+                            Image(systemName: style.icon)
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundColor(style.color)
+                        }
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name)
@@ -194,14 +209,54 @@ private struct JunkGroupCard: View {
         .glassCard(cornerRadius: 16, padding: 16)
     }
 
-    private func iconForCategory(_ name: String) -> String {
-        if name.contains("Xcode") { return "hammer.fill" }
-        if name.contains("Simulator") { return "iphone" }
-        if name.contains("Homebrew") { return "mug.fill" }
-        if name.contains("Cargo") { return "shippingbox.fill" }
-        if name.contains("npm") { return "cube.box.fill" }
-        if name.contains("Gradle") { return "gearshape.2.fill" }
-        if name.contains("Log") { return "doc.text.fill" }
-        return "archivebox.fill"
+    private func styleForItem(_ item: JunkItem) -> (icon: String, color: Color) {
+        let lower = item.name.lowercased()
+
+        if item.category == "System Logs" || lower.contains("log") {
+            return ("doc.text.fill", Color(red: 0.68, green: 0.48, blue: 0.98))
+        }
+        if item.category == "Raw Installers" || lower.contains("installer") || lower.contains("shipit") || lower.contains("updater") {
+            return ("arrow.down.doc.fill", Color(red: 0.22, green: 0.84, blue: 0.54))
+        }
+        if lower.contains("xcode") {
+            return ("hammer.fill", Color(red: 0.22, green: 0.62, blue: 1.00))
+        }
+        if lower.contains("simulator") {
+            return ("iphone", Color(red: 0.45, green: 0.48, blue: 1.00))
+        }
+        if lower.contains("homebrew") {
+            return ("mug.fill", Color(red: 0.98, green: 0.68, blue: 0.20))
+        }
+        if lower.contains("cargo") {
+            return ("shippingbox.fill", Color(red: 0.95, green: 0.46, blue: 0.22))
+        }
+        if lower.contains("npm") || lower.contains("yarn") || lower.contains("pnpm") || lower.contains("node") {
+            return ("cube.box.fill", Color(red: 0.95, green: 0.34, blue: 0.36))
+        }
+        if lower.contains("gradle") {
+            return ("gearshape.2.fill", Color(red: 0.16, green: 0.82, blue: 0.68))
+        }
+        if lower.contains("maven") {
+            return ("building.columns.fill", Color(red: 0.88, green: 0.38, blue: 0.68))
+        }
+        if lower.contains("cocoapods") {
+            return ("puzzlepiece.extension.fill", Color(red: 0.96, green: 0.38, blue: 0.54))
+        }
+        if lower.contains("pip") || lower.contains("python") {
+            return ("terminal.fill", Color(red: 0.96, green: 0.80, blue: 0.24))
+        }
+        if lower.contains("google") || lower.contains("chrome") || lower.contains("firefox") || lower.contains("brave") || lower.contains("arc") || lower.contains("playwright") {
+            return ("globe", Color(red: 0.24, green: 0.68, blue: 0.98))
+        }
+        if lower.contains("swiftpm") || lower.contains("typescript") || lower.contains("vscode") || lower.contains("ccache") || lower.contains("dotslash") || lower.contains("claude") || lower.contains("antigravity") || lower.contains("jetbrains") {
+            return ("wrench.and.screwdriver.fill", Color(red: 0.18, green: 0.84, blue: 0.74))
+        }
+        if lower.contains("steam") || lower.contains("spotify") || lower.contains("discord") {
+            return ("gamecontroller.fill", Color(red: 0.56, green: 0.46, blue: 0.98))
+        }
+        if lower.contains("geoservices") || lower.contains("siri") || lower.contains("animoji") || lower.contains("askpermission") || lower.contains("pfscene") {
+            return ("cpu.fill", Color(red: 0.92, green: 0.44, blue: 0.72))
+        }
+        return ("archivebox.fill", Color(red: 0.20, green: 0.78, blue: 0.96))
     }
 }

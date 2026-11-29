@@ -24,7 +24,12 @@ public struct LeftoverItem: Codable, Identifiable, Sendable {
 }
 
 public struct AppLeftover: Codable, Identifiable, Sendable {
-    public var id: String { bundleId.isEmpty ? appName : bundleId }
+    public var id: String {
+        if let firstPath = items.first?.path, !firstPath.isEmpty {
+            return firstPath
+        }
+        return bundleId.isEmpty ? appName : bundleId
+    }
     public let appName: String
     public let bundleId: String
     public let iconPath: String?
@@ -143,11 +148,11 @@ public enum ByteFormatter {
 
 public enum BrushAppInfo {
     public static var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.4"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.5"
     }
 
     public static var build: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "5"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "6"
     }
 
     public static var displayVersion: String {
