@@ -1,6 +1,6 @@
 cask "brush-cleaner" do
-  version "0.1.5"
-  sha256 "a03f8a0dee37f1fe6a19bcbe9568003266e7c2c8dd34b6ba2cf35162362c67e2"
+  version "0.1.6"
+  sha256 "b6213de60d190fbf3f01e8257ccd190ab5408fc9bbf6a90aa94c2dce9c3d62c8"
 
   url "https://github.com/roziki-dev/BrushCleanerMac/releases/download/v#{version}/BrushCleanerMac-#{version}.dmg"
   name "BrushCleanerMac"
