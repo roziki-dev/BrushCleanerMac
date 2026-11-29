@@ -33,7 +33,7 @@ public struct OrphanedSection: View {
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                         .foregroundStyle(BrushTheme.orphanedGradient)
                         .monospacedDigit()
-                    Text("\(state.orphanedItems.count) item(s)")
+                    Text(L10n.Orphaned.itemsCount(state.orphanedItems.count, state.lang))
                         .font(.system(size: 11))
                         .foregroundColor(BrushTheme.mutedText)
                 }
@@ -41,7 +41,8 @@ public struct OrphanedSection: View {
             .padding(.horizontal, 24)
             .padding(.top, 22)
 
-            if let fb = state.orphanFeedback {
+            if let res = state.orphanCleanResult {
+                let fb = L10n.Orphaned.feedback(for: res, state.lang)
                 HStack(spacing: 10) {
                     Image(systemName: fb.success ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundColor(fb.success ? Color(red: 0.20, green: 0.85, blue: 0.58) : .orange)
@@ -50,7 +51,7 @@ public struct OrphanedSection: View {
                         .foregroundColor(.white)
                     Spacer()
                     Button {
-                        state.orphanFeedback = nil
+                        state.orphanCleanResult = nil
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 10, weight: .bold))

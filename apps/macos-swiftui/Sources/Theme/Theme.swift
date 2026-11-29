@@ -350,14 +350,22 @@ public struct FullScreenLoadingOverlay: View {
     public let title: String
     public let message: String
     public let gradient: LinearGradient
+    public var iconName: String = "magnifyingglass"
     public var lang: ResolvedLanguage = .en
 
     @State private var rotation: Double = 0
 
-    public init(title: String, message: String, gradient: LinearGradient, lang: ResolvedLanguage = .en) {
+    public init(
+        title: String,
+        message: String,
+        gradient: LinearGradient,
+        iconName: String = "magnifyingglass",
+        lang: ResolvedLanguage = .en
+    ) {
         self.title = title
         self.message = message
         self.gradient = gradient
+        self.iconName = iconName
         self.lang = lang
     }
 
@@ -390,7 +398,7 @@ public struct FullScreenLoadingOverlay: View {
                             }
                         }
 
-                    Image(systemName: "sparkles")
+                    Image(systemName: iconName)
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundColor(.white)
                 }

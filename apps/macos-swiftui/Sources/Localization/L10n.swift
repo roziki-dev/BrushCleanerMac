@@ -381,6 +381,10 @@ public enum L10n {
             t(l, en: "Your ~/Library directory is free of orphaned reverse-DNS leftover folders.", id: "Direktori ~/Library kamu bersih dari folder sisa aplikasi yang sudah dihapus.")
         }
 
+        public static func itemsCount(_ count: Int, _ l: ResolvedLanguage) -> String {
+            t(l, en: "\(count) item(s)", id: "\(count) item")
+        }
+
         public static func clean(_ l: ResolvedLanguage) -> String {
             t(l, en: "Clean", id: "Bersihkan")
         }
@@ -391,6 +395,28 @@ public enum L10n {
 
         public static func cleanSelected(_ size: String, _ l: ResolvedLanguage) -> String {
             t(l, en: "Clean Selected (\(size))", id: "Bersihkan Terpilih (\(size))")
+        }
+
+        public static func feedback(for res: CleanResult, _ l: ResolvedLanguage) -> (success: Bool, message: String) {
+            if res.failedPaths.isEmpty && res.successCount > 0 {
+                return (true, t(
+                    l,
+                    en: "Moved \(res.successCount) orphaned item(s) (\(res.formattedFreed)) to Trash.",
+                    id: "Berhasil memindahkan \(res.successCount) file sisa (\(res.formattedFreed)) ke Trash."
+                ))
+            } else if res.successCount > 0 {
+                return (false, t(
+                    l,
+                    en: "\(res.successCount) moved to Trash, \(res.failedPaths.count) failed (Full Disk Access required or macOS protected).",
+                    id: "\(res.successCount) dipindah ke Trash, \(res.failedPaths.count) gagal (butuh Full Disk Access / dilindungi macOS)."
+                ))
+            } else {
+                return (false, t(
+                    l,
+                    en: "Could not move item(s). Grant Full Disk Access in System Settings if protected.",
+                    id: "Gagal memindahkan item. Pastikan Full Disk Access sudah diaktifkan di Settings."
+                ))
+            }
         }
     }
 

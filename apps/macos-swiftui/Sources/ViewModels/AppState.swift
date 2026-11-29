@@ -85,7 +85,7 @@ public final class AppState: ObservableObject {
     // Orphaned Items
     @Published public var orphanedItems: [AppLeftover] = []
     @Published public var selectedOrphanIds: Set<String> = []
-    @Published public var orphanFeedback: (success: Bool, message: String)? = nil
+    @Published public var orphanCleanResult: CleanResult? = nil
 
     // Junk Items
     @Published public var junkSummary: JunkScanSummary? = nil
@@ -284,15 +284,14 @@ public final class AppState: ObservableObject {
 
         // Run independent scans in parallel for fast startup
         async let appsTask = CleanerBridge.shared.scanInstalledApps()
+        async let orphanedTask = CleanerBridge.shared.scanOrphaned()
         async let junkTask = CleanerBridge.shared.scanJunk()
         async let procsTask = CleanerBridge.shared.getTopMemoryProcesses(limit: 25)
 
         let apps = await appsTask
         self.installedApps = apps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 
-        let ids = Set(apps.map { $0.bundleId.lowercased() })
-        statusMessage = "Checking orphaned ~/Library residues..."
-        let orphaned = await CleanerBridge.shared.scanOrphaned(installedIds: ids)
+        let orphaned = await orphanedTask
         self.orphanedItems = orphaned.sorted { $0.totalBytes > $1.totalBytes }
         // Do NOT auto-check orphaned items; preserve only manually selected IDs that still exist
         let validOrphanIds = Set(self.orphanedItems.map { $0.id })
@@ -311,7 +310,7 @@ public final class AppState: ObservableObject {
         self.selectedProcessPids = self.selectedProcessPids.intersection(validPids)
 
         hasCompletedInitialScan = true
-        statusMessage = "Scan complete — \(ByteFormatter.format(totalReclaimableBytes)) ready to clean"
+        statusMessage = "Scan complete — \(ByteFormatter.format(safeSmartCareBytes)) ready to clean"
     }
 
     public var selectedProcessesMemoryBytes: UInt64 {
@@ -458,7 +457,6 @@ public final class AppState: ObservableObject {
 
         // 2. Move selected app & leftover items safely to macOS Trash (with Admin Auth fallback if needed)
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Uninstall (\(leftover.appName))")
-        self.lastCleanResult = res
         isCleaning = false
 
         if res.failedPaths.isEmpty && res.successCount > 0 {
@@ -473,22 +471,31 @@ public final class AppState: ObservableObject {
         }
 
         await scanAll()
-        self.lastCleanResult = res
+        self.lastCleanResult = res.successCount > 0 ? res : nil
         if let fb = self.uninstallFeedback {
             self.statusMessage = fb.message
         }
     }
 
+    private func refreshOrphans() async {
+        let orphaned = await CleanerBridge.shared.scanOrphaned()
+        self.orphanedItems = orphaned.sorted { $0.totalBytes > $1.totalBytes }
+        let validIds = Set(self.orphanedItems.map { $0.id })
+        self.selectedOrphanIds = self.selectedOrphanIds.intersection(validIds)
+        refreshDiskStats()
+    }
+
     public func cleanLeftovers(_ leftover: AppLeftover) async {
         let paths = leftover.items.map { $0.path }
         isCleaning = true
-        orphanFeedback = nil
+        orphanCleanResult = nil
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "App Leftovers (\(leftover.appName))")
         selectedOrphanIds.remove(leftover.id)
         isCleaning = false
-        await scanAll()
-        self.lastCleanResult = res
-        updateOrphanFeedback(from: res)
+        await refreshOrphans()
+        self.lastCleanResult = res.successCount > 0 ? res : nil
+        self.orphanCleanResult = res
+        self.statusMessage = L10n.Orphaned.feedback(for: res, lang).message
     }
 
     public func cleanSelectedOrphans() async {
@@ -498,36 +505,15 @@ public final class AppState: ObservableObject {
         guard !paths.isEmpty else { return }
 
         isCleaning = true
-        orphanFeedback = nil
+        orphanCleanResult = nil
         statusMessage = "Cleaning orphaned residues..."
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Clean Orphaned Leftovers")
         selectedOrphanIds.removeAll()
         isCleaning = false
-        await scanAll()
-        self.lastCleanResult = res
-        updateOrphanFeedback(from: res)
-    }
-
-    private func updateOrphanFeedback(from res: CleanResult) {
-        if res.failedPaths.isEmpty && res.successCount > 0 {
-            let msg = lang == .id
-                ? "Berhasil memindahkan \(res.successCount) file sisa (\(res.formattedFreed)) ke Trash."
-                : "Moved \(res.successCount) orphaned item(s) (\(res.formattedFreed)) to Trash."
-            orphanFeedback = (true, msg)
-            statusMessage = msg
-        } else if res.successCount > 0 {
-            let msg = lang == .id
-                ? "\(res.successCount) dipindah ke Trash, \(res.failedPaths.count) gagal (butuh Full Disk Access / dilindungi macOS)."
-                : "\(res.successCount) moved to Trash, \(res.failedPaths.count) failed (Full Disk Access required or macOS protected)."
-            orphanFeedback = (false, msg)
-            statusMessage = msg
-        } else {
-            let msg = lang == .id
-                ? "Gagal memindahkan item. Pastikan Full Disk Access sudah diaktifkan di Settings."
-                : "Could not move item(s). Grant Full Disk Access in System Settings if protected."
-            orphanFeedback = (false, msg)
-            statusMessage = msg
-        }
+        await refreshOrphans()
+        self.lastCleanResult = res.successCount > 0 ? res : nil
+        self.orphanCleanResult = res
+        self.statusMessage = L10n.Orphaned.feedback(for: res, lang).message
     }
 
     public func cleanSelectedJunk() async {
@@ -541,8 +527,10 @@ public final class AppState: ObservableObject {
         isCleaning = false
         self.junkSummary = await CleanerBridge.shared.scanJunk()
         refreshDiskStats()
-        self.lastCleanResult = res
-        statusMessage = "Cleaned \(res.formattedFreed) safely to macOS Trash"
+        self.lastCleanResult = res.successCount > 0 ? res : nil
+        statusMessage = res.successCount > 0
+            ? "Cleaned \(res.formattedFreed) safely to macOS Trash"
+            : "Could not move selected junk item(s) to Trash"
     }
 
     public func cleanAllSmartCare() async {
@@ -558,7 +546,7 @@ public final class AppState: ObservableObject {
         let res = await CleanerBridge.shared.safeTrashPaths(safePaths, operation: "Smart Care Cleanup")
         isCleaning = false
         await scanAll()
-        self.lastCleanResult = res
+        self.lastCleanResult = res.successCount > 0 ? res : nil
         statusMessage = "Smart Care freed \(res.formattedFreed) (\(res.successCount) items moved to Trash)"
     }
 
@@ -571,7 +559,7 @@ public final class AppState: ObservableObject {
             .filter { $0.safety == .safe }
             .map { $0.path }
         let res = await CleanerBridge.shared.safeTrashPaths(safePaths, operation: "Quick Cache Purge")
-        self.lastCleanResult = res
+        self.lastCleanResult = res.successCount > 0 ? res : nil
         self.junkSummary = await CleanerBridge.shared.scanJunk()
         refreshDiskStats()
     }
