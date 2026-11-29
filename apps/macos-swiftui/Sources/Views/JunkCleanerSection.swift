@@ -78,7 +78,17 @@ public struct JunkCleanerSection: View {
                 }
 
                 // Bottom Action Bar
+                let totalJunkCount = summary.systemJunk.count + summary.developerJunk.count
+                let allJunkSelected = totalJunkCount > 0 && state.selectedJunkPaths.count == totalJunkCount
+
                 HStack(spacing: 12) {
+                    if totalJunkCount > 0 {
+                        Button(allJunkSelected ? L10n.Common.deselectAll(state.lang) : L10n.Common.selectAll(state.lang)) {
+                            state.toggleSelectAllJunk()
+                        }
+                        .buttonStyle(GlassButtonStyle())
+                    }
+
                     if let result = state.lastCleanResult {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle.fill")

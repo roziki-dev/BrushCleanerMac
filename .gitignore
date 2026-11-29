@@ -38,3 +38,6 @@ DerivedData/
 dist/
 *.dmg
 *.pkg
+
+.agents
+graphify-out

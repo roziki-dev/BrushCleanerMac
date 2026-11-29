@@ -24,7 +24,12 @@ public struct LeftoverItem: Codable, Identifiable, Sendable {
 }
 
 public struct AppLeftover: Codable, Identifiable, Sendable {
-    public var id: String { bundleId.isEmpty ? appName : bundleId }
+    public var id: String {
+        if let firstPath = items.first?.path, !firstPath.isEmpty {
+            return firstPath
+        }
+        return bundleId.isEmpty ? appName : bundleId
+    }
     public let appName: String
     public let bundleId: String
     public let iconPath: String?

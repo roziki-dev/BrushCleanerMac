@@ -102,6 +102,14 @@ public enum L10n {
             t(l, en: "Refresh", id: "Segarkan")
         }
 
+        public static func selectAll(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Select All", id: "Pilih Semua")
+        }
+
+        public static func deselectAll(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Deselect All", id: "Batal Pilih")
+        }
+
         public static func safetyLabel(_ level: SafetyLevel, _ l: ResolvedLanguage) -> String {
             switch level {
             case .safe: return t(l, en: "Safe", id: "Aman")

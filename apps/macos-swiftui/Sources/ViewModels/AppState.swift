@@ -85,6 +85,7 @@ public final class AppState: ObservableObject {
     // Orphaned Items
     @Published public var orphanedItems: [AppLeftover] = []
     @Published public var selectedOrphanIds: Set<String> = []
+    @Published public var orphanFeedback: (success: Bool, message: String)? = nil
 
     // Junk Items
     @Published public var junkSummary: JunkScanSummary? = nil
@@ -227,6 +228,13 @@ public final class AppState: ObservableObject {
         (junkSummary?.totalCombinedBytes ?? 0) + totalOrphanedBytes
     }
 
+    public var safeSmartCareBytes: UInt64 {
+        guard let summary = junkSummary else { return 0 }
+        return (summary.systemJunk + summary.developerJunk)
+            .filter { $0.safety == .safe }
+            .reduce(0) { $0 + $1.sizeBytes }
+    }
+
     public var selectedJunkBytes: UInt64 {
         guard let summary = junkSummary else { return 0 }
         return (summary.systemJunk + summary.developerJunk)
@@ -286,15 +294,15 @@ public final class AppState: ObservableObject {
         statusMessage = "Checking orphaned ~/Library residues..."
         let orphaned = await CleanerBridge.shared.scanOrphaned(installedIds: ids)
         self.orphanedItems = orphaned.sorted { $0.totalBytes > $1.totalBytes }
-        self.selectedOrphanIds = Set(self.orphanedItems.map { $0.id })
+        // Do NOT auto-check orphaned items; preserve only manually selected IDs that still exist
+        let validOrphanIds = Set(self.orphanedItems.map { $0.id })
+        self.selectedOrphanIds = self.selectedOrphanIds.intersection(validOrphanIds)
 
         let summary = await junkTask
         self.junkSummary = summary
-        self.selectedJunkPaths = Set(
-            (summary.systemJunk + summary.developerJunk)
-                .filter { $0.safety == .safe }
-                .map { $0.path }
-        )
+        // Do NOT auto-check system & dev junk items; preserve only manually selected paths that still exist
+        let validJunkPaths = Set((summary.systemJunk + summary.developerJunk).map { $0.path })
+        self.selectedJunkPaths = self.selectedJunkPaths.intersection(validJunkPaths)
 
         self.memoryStats = CleanerBridge.shared.getMemoryStats()
         let procs = await procsTask
@@ -395,11 +403,30 @@ public final class AppState: ObservableObject {
         }
     }
 
+    public func toggleSelectAllJunk() {
+        guard let summary = junkSummary else { return }
+        let allPaths = Set((summary.systemJunk + summary.developerJunk).map { $0.path })
+        if selectedJunkPaths.count == allPaths.count {
+            selectedJunkPaths.removeAll()
+        } else {
+            selectedJunkPaths = allPaths
+        }
+    }
+
     public func toggleOrphanSelection(_ id: String) {
         if selectedOrphanIds.contains(id) {
             selectedOrphanIds.remove(id)
         } else {
             selectedOrphanIds.insert(id)
+        }
+    }
+
+    public func toggleSelectAllOrphans() {
+        let allIds = Set(orphanedItems.map { $0.id })
+        if selectedOrphanIds.count == allIds.count {
+            selectedOrphanIds.removeAll()
+        } else {
+            selectedOrphanIds = allIds
         }
     }
 
@@ -455,10 +482,13 @@ public final class AppState: ObservableObject {
     public func cleanLeftovers(_ leftover: AppLeftover) async {
         let paths = leftover.items.map { $0.path }
         isCleaning = true
+        orphanFeedback = nil
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "App Leftovers (\(leftover.appName))")
+        selectedOrphanIds.remove(leftover.id)
         isCleaning = false
         await scanAll()
         self.lastCleanResult = res
+        updateOrphanFeedback(from: res)
     }
 
     public func cleanSelectedOrphans() async {
@@ -468,11 +498,36 @@ public final class AppState: ObservableObject {
         guard !paths.isEmpty else { return }
 
         isCleaning = true
+        orphanFeedback = nil
         statusMessage = "Cleaning orphaned residues..."
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Clean Orphaned Leftovers")
+        selectedOrphanIds.removeAll()
         isCleaning = false
         await scanAll()
         self.lastCleanResult = res
+        updateOrphanFeedback(from: res)
+    }
+
+    private func updateOrphanFeedback(from res: CleanResult) {
+        if res.failedPaths.isEmpty && res.successCount > 0 {
+            let msg = lang == .id
+                ? "Berhasil memindahkan \(res.successCount) file sisa (\(res.formattedFreed)) ke Trash."
+                : "Moved \(res.successCount) orphaned item(s) (\(res.formattedFreed)) to Trash."
+            orphanFeedback = (true, msg)
+            statusMessage = msg
+        } else if res.successCount > 0 {
+            let msg = lang == .id
+                ? "\(res.successCount) dipindah ke Trash, \(res.failedPaths.count) gagal (butuh Full Disk Access / dilindungi macOS)."
+                : "\(res.successCount) moved to Trash, \(res.failedPaths.count) failed (Full Disk Access required or macOS protected)."
+            orphanFeedback = (false, msg)
+            statusMessage = msg
+        } else {
+            let msg = lang == .id
+                ? "Gagal memindahkan item. Pastikan Full Disk Access sudah diaktifkan di Settings."
+                : "Could not move item(s). Grant Full Disk Access in System Settings if protected."
+            orphanFeedback = (false, msg)
+            statusMessage = msg
+        }
     }
 
     public func cleanSelectedJunk() async {
@@ -482,32 +537,25 @@ public final class AppState: ObservableObject {
         isCleaning = true
         statusMessage = "Cleaning selected junk & caches..."
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Clean Selected Junk")
+        selectedJunkPaths.removeAll()
         isCleaning = false
         self.junkSummary = await CleanerBridge.shared.scanJunk()
-        if let summary = self.junkSummary {
-            self.selectedJunkPaths = Set(
-                (summary.systemJunk + summary.developerJunk)
-                    .filter { $0.safety == .safe }
-                    .map { $0.path }
-            )
-        }
         refreshDiskStats()
         self.lastCleanResult = res
         statusMessage = "Cleaned \(res.formattedFreed) safely to macOS Trash"
     }
 
     public func cleanAllSmartCare() async {
-        var paths = Array(selectedJunkPaths)
-        let orphanPaths = orphanedItems
-            .filter { selectedOrphanIds.contains($0.id) }
-            .flatMap { $0.items.map { $0.path } }
-        paths.append(contentsOf: orphanPaths)
+        guard let summary = junkSummary else { return }
+        let safePaths = (summary.systemJunk + summary.developerJunk)
+            .filter { $0.safety == .safe }
+            .map { $0.path }
 
-        guard !paths.isEmpty else { return }
+        guard !safePaths.isEmpty else { return }
 
         isCleaning = true
         statusMessage = "Running Smart Care cleanup..."
-        let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Smart Care Cleanup")
+        let res = await CleanerBridge.shared.safeTrashPaths(safePaths, operation: "Smart Care Cleanup")
         isCleaning = false
         await scanAll()
         self.lastCleanResult = res

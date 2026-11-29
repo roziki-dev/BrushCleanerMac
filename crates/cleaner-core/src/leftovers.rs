@@ -225,8 +225,29 @@ pub fn scan_orphaned_leftovers(custom_rules: &[CustomRule]) -> Vec<AppLeftover> 
         }
     }
 
-    // Process custom TOML rules for orphaned apps
+    // Process custom TOML rules ONLY for apps that are NOT currently installed
     for rule in custom_rules {
+        let is_installed_by_id = rule
+            .app
+            .bundle_id
+            .as_ref()
+            .map(|bid| installed_ids.contains(&bid.to_lowercase()))
+            .unwrap_or(false);
+
+        let is_installed_by_prefix = rule
+            .app
+            .bundle_prefix
+            .as_ref()
+            .map(|prefix| {
+                let lower_prefix = prefix.to_lowercase();
+                installed_ids.iter().any(|id| id.starts_with(&lower_prefix))
+            })
+            .unwrap_or(false);
+
+        if is_installed_by_id || is_installed_by_prefix {
+            continue;
+        }
+
         let rule_items = crate::rules::scan_rule_leftovers(rule);
         if !rule_items.is_empty() {
             let total: u64 = rule_items.iter().map(|i| i.size_bytes).sum();

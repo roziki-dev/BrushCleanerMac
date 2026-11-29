@@ -5,7 +5,7 @@ public struct SmartCareSection: View {
     @State private var pulseAnimation = false
 
     private var selectedTotalBytes: UInt64 {
-        state.selectedJunkBytes + state.selectedOrphanBytes
+        state.safeSmartCareBytes
     }
 
     public var body: some View {
