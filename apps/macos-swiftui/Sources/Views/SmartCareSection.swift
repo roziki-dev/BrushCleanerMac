@@ -38,9 +38,7 @@ public struct SmartCareSection: View {
                 // Soft ambient glow behind orb
                 Circle()
                     .fill(
-                        state.lastCleanResult != nil
-                            ? BrushTheme.successGradient
-                            : BrushTheme.smartCareGradient
+                        lastCleanSucceeded ? BrushTheme.successGradient : BrushTheme.smartCareGradient
                     )
                     .frame(width: 170, height: 170)
                     .blur(radius: 36)
@@ -64,7 +62,7 @@ public struct SmartCareSection: View {
                     .overlay(
                         Circle()
                             .strokeBorder(
-                                state.lastCleanResult != nil
+                                lastCleanSucceeded
                                     ? BrushTheme.successGradient
                                     : BrushTheme.smartCareGradient,
                                 lineWidth: 2.5
@@ -82,7 +80,7 @@ public struct SmartCareSection: View {
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .foregroundColor(.white.opacity(0.9))
                             .padding(.top, 4)
-                    } else if let result = state.lastCleanResult {
+                    } else if let result = state.lastCleanResult, result.successCount > 0 {
                         Image(systemName: "checkmark.seal.fill")
                             .font(.system(size: 38))
                             .foregroundStyle(BrushTheme.successGradient)
@@ -93,6 +91,17 @@ public struct SmartCareSection: View {
                         Text(L10n.SmartCare.freedSafely(state.lang))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundColor(BrushTheme.subtleText)
+                    } else if state.lastCleanResult != nil {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 32, weight: .semibold))
+                            .foregroundColor(.orange)
+                        Text(L10n.SmartCare.cleanFailedShort(state.lang))
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                        Text(L10n.Common.cleanFailed(state.lang))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundColor(BrushTheme.subtleText)
+                            .multilineTextAlignment(.center)
                     } else {
                         Image(systemName: "gauge.medium")
                             .font(.system(size: 34, weight: .semibold))
@@ -151,7 +160,16 @@ public struct SmartCareSection: View {
                 Button {
                     Task { await state.scanAll() }
                 } label: {
-                    Label(state.hasCompletedInitialScan ? L10n.SmartCare.scanAgain(state.lang) : L10n.SmartCare.scanMac(state.lang), systemImage: "arrow.clockwise")
+                    HStack(spacing: 6) {
+                        if state.isScanning {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        Text(state.hasCompletedInitialScan ? L10n.SmartCare.scanAgain(state.lang) : L10n.SmartCare.scanMac(state.lang))
+                    }
                 }
                 .buttonStyle(GlassButtonStyle())
                 .disabled(state.isScanning || state.isCleaning)
@@ -160,8 +178,17 @@ public struct SmartCareSection: View {
                     Button {
                         Task { await state.cleanAllSmartCare() }
                     } label: {
-                        Label(L10n.SmartCare.cleanAmount(ByteFormatter.format(state.safeSmartCareBytes), state.lang), systemImage: "paintbrush.pointed.fill")
-                            .padding(.horizontal, 8)
+                        HStack(spacing: 6) {
+                            if state.isCleaning {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: "paintbrush.pointed.fill")
+                            }
+                            Text(L10n.SmartCare.cleanAmount(ByteFormatter.format(state.safeSmartCareBytes), state.lang))
+                        }
+                        .padding(.horizontal, 8)
                     }
                     .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.smartCareGradient, glowColor: .pink))
                     .disabled(state.isCleaning)
@@ -172,12 +199,18 @@ public struct SmartCareSection: View {
         }
     }
 
+    private var lastCleanSucceeded: Bool {
+        (state.lastCleanResult?.successCount ?? 0) > 0
+    }
+
     private var subtitleText: String {
         if state.isScanning {
             return state.statusMessage
         }
         if let result = state.lastCleanResult {
-            return L10n.SmartCare.cleanedSubtitle(count: result.successCount, state.lang)
+            return result.successCount > 0
+                ? L10n.SmartCare.cleanedSubtitle(count: result.successCount, state.lang)
+                : L10n.Common.cleanFailed(state.lang)
         }
         return L10n.SmartCare.defaultSubtitle(state.lang)
     }

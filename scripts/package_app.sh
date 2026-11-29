@@ -2,9 +2,16 @@
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-0.1.5}"
+# Single source of truth for the app version is the VERSION file at repo root.
+VERSION="${1:-$(<"$PROJECT_ROOT/VERSION")}"
+# Build number is derived, not maintained: date-based so it always increases
+# and works in CI's shallow checkout where git history is unavailable.
+BUILD="$(date +%Y%m%d)"
 DIST_DIR="$PROJECT_ROOT/dist"
 APP_BUNDLE="$DIST_DIR/BrushCleanerMac.app"
+
+# Cargo.toml cannot include external files, so keep it in sync here instead.
+sed -i '' "s/^version = \".*\"/version = \"${VERSION}\"/" "$PROJECT_ROOT/Cargo.toml"
 
 mkdir -p "$DIST_DIR"
 
@@ -95,7 +102,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundleShortVersionString</key>
     <string>${VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>6</string>
+    <string>${BUILD}</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>

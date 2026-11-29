@@ -133,6 +133,7 @@ public final class AppState: ObservableObject {
     @Published public var topProcesses: [RunningProcessInfo] = []
     @Published public var selectedProcessPids: Set<Int32> = []
     @Published public var isFreeingMemory: Bool = false
+    @Published public var quittingProcessPid: Int32? = nil
     @Published public var lastMemoryResult: MemoryFreeResult? = nil
 
     private init() {
@@ -336,8 +337,10 @@ public final class AppState: ObservableObject {
     }
 
     public func quitProcess(_ proc: RunningProcessInfo) async {
-        guard !proc.isProtected else { return }
+        guard !proc.isProtected, !isFreeingMemory else { return }
         isFreeingMemory = true
+        quittingProcessPid = proc.pid
+        defer { quittingProcessPid = nil }
         statusMessage = "Closing \(proc.name) to free \(proc.formattedMemory)..."
         let res = await CleanerBridge.shared.freeUpMemory(processesToClose: [proc])
         self.lastMemoryResult = res
@@ -347,6 +350,7 @@ public final class AppState: ObservableObject {
     }
 
     public func freeUpMemory(includeSelectedProcesses: Bool = true) async {
+        guard !isFreeingMemory else { return }
         isFreeingMemory = true
         let toClose = includeSelectedProcesses
             ? topProcesses.filter { selectedProcessPids.contains($0.pid) && !$0.isProtected }
@@ -471,10 +475,38 @@ public final class AppState: ObservableObject {
         }
 
         await scanAll()
-        self.lastCleanResult = res.successCount > 0 ? res : nil
+        self.lastCleanResult = res
         if let fb = self.uninstallFeedback {
             self.statusMessage = fb.message
         }
+    }
+
+    /// Instantly drop list entries whose files are gone, so the UI never shows stale rows
+    /// while the slower full rescan (can take ~20s on large caches) runs.
+    private func pruneDeletedEntries() {
+        let fm = FileManager.default
+        if let summary = junkSummary {
+            let sys = summary.systemJunk.filter { fm.fileExists(atPath: $0.path) }
+            let dev = summary.developerJunk.filter { fm.fileExists(atPath: $0.path) }
+            junkSummary = JunkScanSummary(
+                systemJunk: sys,
+                developerJunk: dev,
+                totalSystemBytes: sys.reduce(0) { $0 + $1.sizeBytes },
+                totalDevBytes: dev.reduce(0) { $0 + $1.sizeBytes }
+            )
+            selectedJunkPaths = selectedJunkPaths.intersection(Set((sys + dev).map { $0.path }))
+        }
+        orphanedItems = orphanedItems.filter { $0.items.contains { fm.fileExists(atPath: $0.path) } }
+        selectedOrphanIds = selectedOrphanIds.intersection(Set(orphanedItems.map { $0.id }))
+        refreshDiskStats()
+    }
+
+    private func refreshJunk() async {
+        let summary = await CleanerBridge.shared.scanJunk()
+        self.junkSummary = summary
+        let valid = Set((summary.systemJunk + summary.developerJunk).map { $0.path })
+        self.selectedJunkPaths = self.selectedJunkPaths.intersection(valid)
+        refreshDiskStats()
     }
 
     private func refreshOrphans() async {
@@ -491,11 +523,12 @@ public final class AppState: ObservableObject {
         orphanCleanResult = nil
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "App Leftovers (\(leftover.appName))")
         selectedOrphanIds.remove(leftover.id)
+        pruneDeletedEntries()
         isCleaning = false
-        await refreshOrphans()
-        self.lastCleanResult = res.successCount > 0 ? res : nil
+        self.lastCleanResult = res
         self.orphanCleanResult = res
         self.statusMessage = L10n.Orphaned.feedback(for: res, lang).message
+        await refreshOrphans()
     }
 
     public func cleanSelectedOrphans() async {
@@ -509,11 +542,12 @@ public final class AppState: ObservableObject {
         statusMessage = "Cleaning orphaned residues..."
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Clean Orphaned Leftovers")
         selectedOrphanIds.removeAll()
+        pruneDeletedEntries()
         isCleaning = false
-        await refreshOrphans()
-        self.lastCleanResult = res.successCount > 0 ? res : nil
+        self.lastCleanResult = res
         self.orphanCleanResult = res
         self.statusMessage = L10n.Orphaned.feedback(for: res, lang).message
+        await refreshOrphans()
     }
 
     public func cleanSelectedJunk() async {
@@ -524,13 +558,13 @@ public final class AppState: ObservableObject {
         statusMessage = "Cleaning selected junk & caches..."
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Clean Selected Junk")
         selectedJunkPaths.removeAll()
+        pruneDeletedEntries()
         isCleaning = false
-        self.junkSummary = await CleanerBridge.shared.scanJunk()
-        refreshDiskStats()
-        self.lastCleanResult = res.successCount > 0 ? res : nil
+        self.lastCleanResult = res
         statusMessage = res.successCount > 0
             ? "Cleaned \(res.formattedFreed) safely to macOS Trash"
-            : "Could not move selected junk item(s) to Trash"
+            : L10n.Common.cleanFailed(lang)
+        await refreshJunk()
     }
 
     public func cleanAllSmartCare() async {
@@ -546,8 +580,10 @@ public final class AppState: ObservableObject {
         let res = await CleanerBridge.shared.safeTrashPaths(safePaths, operation: "Smart Care Cleanup")
         isCleaning = false
         await scanAll()
-        self.lastCleanResult = res.successCount > 0 ? res : nil
-        statusMessage = "Smart Care freed \(res.formattedFreed) (\(res.successCount) items moved to Trash)"
+        self.lastCleanResult = res
+        statusMessage = res.successCount > 0
+            ? "Smart Care freed \(res.formattedFreed) (\(res.successCount) items moved to Trash)"
+            : L10n.Common.cleanFailed(lang)
     }
 
     public func purgeAllCachesQuick() async {
@@ -555,13 +591,16 @@ public final class AppState: ObservableObject {
             await scanAll()
             return
         }
+        guard !isCleaning else { return }
+        isCleaning = true
+        defer { isCleaning = false }
         let safePaths = (summary.systemJunk + summary.developerJunk)
             .filter { $0.safety == .safe }
             .map { $0.path }
         let res = await CleanerBridge.shared.safeTrashPaths(safePaths, operation: "Quick Cache Purge")
-        self.lastCleanResult = res.successCount > 0 ? res : nil
-        self.junkSummary = await CleanerBridge.shared.scanJunk()
-        refreshDiskStats()
+        self.lastCleanResult = res
+        pruneDeletedEntries()
+        await refreshJunk()
     }
 
     public func openActivityLog() {

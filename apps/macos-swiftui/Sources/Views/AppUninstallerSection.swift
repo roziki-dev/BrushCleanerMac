@@ -354,10 +354,16 @@ public struct AppUninstallerSection: View {
                                 Button {
                                     showUninstallConfirmation = true
                                 } label: {
-                                    Label(
-                                        L10n.Uninstaller.uninstallButton(ByteFormatter.format(state.selectedLeftoverBytes), state.lang),
-                                        systemImage: "trash.fill"
-                                    )
+                                    HStack(spacing: 6) {
+                                        if state.isCleaning {
+                                            ProgressView()
+                                                .controlSize(.small)
+                                                .tint(.white)
+                                        } else {
+                                            Image(systemName: "trash.fill")
+                                        }
+                                        Text(L10n.Uninstaller.uninstallButton(ByteFormatter.format(state.selectedLeftoverBytes), state.lang))
+                                    }
                                 }
                                 .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.uninstallerGradient, glowColor: .red))
                                 .disabled(state.selectedLeftoverPaths.isEmpty || state.isCleaning)

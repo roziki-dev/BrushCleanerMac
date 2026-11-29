@@ -128,10 +128,19 @@ public struct OrphanedSection: View {
                                 }
                                 .buttonStyle(.plain)
 
-                                Button(L10n.Orphaned.clean(state.lang)) {
+                                Button {
                                     Task { await state.cleanLeftovers(orphan) }
+                                } label: {
+                                    if state.isCleaning {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                            .tint(.white)
+                                    } else {
+                                        Text(L10n.Orphaned.clean(state.lang))
+                                    }
                                 }
                                 .buttonStyle(GlassButtonStyle())
+                                .disabled(state.isCleaning)
                             }
                             .glassCard(cornerRadius: 12, padding: 12)
                         }
@@ -155,10 +164,16 @@ public struct OrphanedSection: View {
                     Button {
                         Task { await state.cleanSelectedOrphans() }
                     } label: {
-                        Label(
-                            L10n.Orphaned.cleanSelected(ByteFormatter.format(state.selectedOrphanBytes), state.lang),
-                            systemImage: "trash.fill"
-                        )
+                        HStack(spacing: 6) {
+                            if state.isCleaning {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: "trash.fill")
+                            }
+                            Text(L10n.Orphaned.cleanSelected(ByteFormatter.format(state.selectedOrphanBytes), state.lang))
+                        }
                     }
                     .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.orphanedGradient, glowColor: .orange))
                     .disabled(state.selectedOrphanIds.isEmpty || state.isCleaning)

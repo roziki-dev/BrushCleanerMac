@@ -191,8 +191,16 @@ public struct MemorySection: View {
                                     .frame(minWidth: 74, alignment: .trailing)
 
                                 if !proc.isProtected {
-                                    Button(L10n.Memory.quit(state.lang)) {
+                                    Button {
                                         Task { await state.quitProcess(proc) }
+                                    } label: {
+                                        if state.quittingProcessPid == proc.pid {
+                                            ProgressView()
+                                                .controlSize(.small)
+                                                .tint(.white)
+                                        } else {
+                                            Text(L10n.Memory.quit(state.lang))
+                                        }
                                     }
                                     .buttonStyle(GlassButtonStyle())
                                     .disabled(state.isFreeingMemory)

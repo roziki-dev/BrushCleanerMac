@@ -57,13 +57,27 @@ public struct MenuBarPopoverView: View {
 
                         HStack {
                             Spacer()
-                            Button(L10n.MenuBar.cleanNow(state.lang)) {
+                            Button {
                                 Task {
                                     await state.cleanLeftovers(alert)
-                                    state.dismissUninstalledAlert()
+                                    // Keep the alert visible on failure so the user can retry
+                                    if (state.orphanCleanResult?.successCount ?? 0) > 0 {
+                                        state.dismissUninstalledAlert()
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if state.isCleaning {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                            .tint(.white)
+                                    } else {
+                                        Text(L10n.MenuBar.cleanNow(state.lang))
+                                    }
                                 }
                             }
                             .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.orphanedGradient, glowColor: .orange))
+                            .disabled(state.isCleaning)
                         }
                     }
                     .glassCard(cornerRadius: 12, padding: 10)
@@ -81,10 +95,21 @@ public struct MenuBarPopoverView: View {
                             .monospacedDigit()
                     }
                     Spacer()
-                    Button(L10n.MenuBar.purge(state.lang)) {
+                    Button {
                         Task { await state.purgeAllCachesQuick() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if state.isCleaning {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.white)
+                            } else {
+                                Text(L10n.MenuBar.purge(state.lang))
+                            }
+                        }
                     }
                     .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.junkGradient, glowColor: .cyan))
+                    .disabled(state.isCleaning)
                 }
                 .glassCard(cornerRadius: 12, padding: 11)
 
@@ -100,8 +125,18 @@ public struct MenuBarPopoverView: View {
                             .monospacedDigit()
                     }
                     Spacer()
-                    Button(L10n.MenuBar.freeUp(state.lang)) {
+                    Button {
                         Task { await state.freeUpMemory(includeSelectedProcesses: false) }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if state.isFreeingMemory {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.white)
+                            } else {
+                                Text(L10n.MenuBar.freeUp(state.lang))
+                            }
+                        }
                     }
                     .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.memoryGradient, glowColor: .green))
                     .disabled(state.isFreeingMemory)

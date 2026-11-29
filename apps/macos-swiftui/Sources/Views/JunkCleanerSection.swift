@@ -91,9 +91,11 @@ public struct JunkCleanerSection: View {
 
                     if let result = state.lastCleanResult, state.selectedJunkPaths.isEmpty {
                         HStack(spacing: 6) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundColor(Color(red: 0.20, green: 0.85, blue: 0.58))
-                            Text(L10n.Junk.freedSummary(size: result.formattedFreed, count: result.successCount, state.lang))
+                            Image(systemName: result.successCount > 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundColor(result.successCount > 0 ? Color(red: 0.20, green: 0.85, blue: 0.58) : .orange)
+                            Text(result.successCount > 0
+                                 ? L10n.Junk.freedSummary(size: result.formattedFreed, count: result.successCount, state.lang)
+                                 : L10n.Common.cleanFailed(state.lang))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(.white.opacity(0.9))
                         }
@@ -108,12 +110,20 @@ public struct JunkCleanerSection: View {
                     Button {
                         Task { await state.cleanSelectedJunk() }
                     } label: {
-                        Label(
-                            state.selectedJunkBytes > 0
-                                ? L10n.SmartCare.cleanAmount(ByteFormatter.format(state.selectedJunkBytes), state.lang)
-                                : L10n.Junk.cleanSelected(state.lang),
-                            systemImage: "sparkles"
-                        )
+                        HStack(spacing: 6) {
+                            if state.isCleaning {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: "sparkles")
+                            }
+                            Text(
+                                state.selectedJunkBytes > 0
+                                    ? L10n.SmartCare.cleanAmount(ByteFormatter.format(state.selectedJunkBytes), state.lang)
+                                    : L10n.Junk.cleanSelected(state.lang)
+                            )
+                        }
                     }
                     .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.junkGradient, glowColor: .cyan))
                     .disabled(state.selectedJunkPaths.isEmpty || state.isCleaning)
