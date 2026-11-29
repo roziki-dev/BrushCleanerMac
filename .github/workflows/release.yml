@@ -52,6 +52,9 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           if [[ ! "$GITHUB_REF" == refs/tags/* ]]; then
             VERSION="0.1.0-${GITHUB_SHA::7}"
+          elif [[ "$VERSION" != "$(<VERSION)" ]]; then
+            echo "Tag v$VERSION does not match VERSION file ($(<VERSION))" >&2
+            exit 1
           fi
           ./scripts/package_app.sh "$VERSION"
 

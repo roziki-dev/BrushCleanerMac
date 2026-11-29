@@ -148,11 +148,12 @@ public enum ByteFormatter {
 
 public enum BrushAppInfo {
     public static var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.6"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+            ?? devVersionFallback
     }
 
     public static var build: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "7"
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "dev"
     }
 
     public static var displayVersion: String {
@@ -162,6 +163,24 @@ public enum BrushAppInfo {
     public static var fullVersion: String {
         "v\(version) (Build \(build))"
     }
+
+    #if DEBUG
+    // Debug runs have no Info.plist; read the repo's VERSION file so the
+    // displayed version stays in sync without a hardcoded literal here.
+    private static var devVersionFallback: String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // Bridge
+            .deletingLastPathComponent()  // Sources
+            .deletingLastPathComponent()  // macos-swiftui
+            .deletingLastPathComponent()  // apps
+            .deletingLastPathComponent()  // repo root
+            .appendingPathComponent("VERSION")
+        return (try? String(contentsOf: url, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "dev"
+    }
+    #else
+    private static var devVersionFallback: String { "dev" }
+    #endif
 
     public static var architecture: String {
         #if arch(arm64)
