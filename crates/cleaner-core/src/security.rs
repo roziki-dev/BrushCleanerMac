@@ -43,24 +43,80 @@ pub fn calculate_path_size<P: AsRef<Path>>(path: P) -> u64 {
         .sum()
 }
 
-/// Safe file removal: ALWAYS uses macOS Trash via the `trash` crate.
-/// NEVER uses `std::fs::remove_dir_all`. Logs all activities to activity.log.
+/// Move a path to macOS Trash using native NSFileManager (`trashItemAtURL`) instead of
+/// Finder AppleScript (`osascript`), avoiding TCC AppleEvents error -1743 in bundled .app builds.
+/// Falls back to atomic `std::fs::rename` into `~/.Trash` if `NSFileManager` declines a user path.
+fn move_to_macos_trash(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        let mut ctx = trash::TrashContext::new();
+        ctx.set_delete_method(DeleteMethod::NsFileManager);
+        if ctx.delete(path).is_ok() {
+            return Ok(());
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        if trash::delete(path).is_ok() {
+            return Ok(());
+        }
+    }
+
+    // Fallback: atomic move directly into ~/.Trash without overwriting existing Trash items
+    let home = dirs_home().ok_or_else(|| "Could not resolve HOME directory".to_string())?;
+    let trash_dir = home.join(".Trash");
+    if !trash_dir.exists() {
+        return Err("~/.Trash directory does not exist".to_string());
+    }
+
+    let dest = unique_trash_destination(&trash_dir, path);
+    std::fs::rename(path, &dest).map_err(|e| e.to_string())
+}
+
+fn unique_trash_destination(trash_dir: &Path, source: &Path) -> PathBuf {
+    let base_name = source
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "trashed_item".to_string());
+
+    let initial = trash_dir.join(&base_name);
+    if initial.symlink_metadata().is_err() {
+        return initial;
+    }
+
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+
+    for attempt in 0..100u32 {
+        let candidate = trash_dir.join(format!("{}_{}_{}", millis, attempt, base_name));
+        if candidate.symlink_metadata().is_err() {
+            return candidate;
+        }
+    }
+    trash_dir.join(format!("{}_{}", millis, base_name))
+}
+
+/// Safe file removal: ALWAYS moves to macOS Trash (NSFileManager / ~/.Trash).
+/// NEVER permanently deletes files. Logs all activities to activity.log.
 pub fn safe_trash<P: AsRef<Path>>(path: P) -> Result<(), CleanerError> {
     let path_ref = path.as_ref();
-    if !path_ref.exists() {
+    if path_ref.symlink_metadata().is_err() {
         return Ok(());
     }
 
     let size = calculate_path_size(path_ref);
     let path_str = path_ref.to_string_lossy().to_string();
 
-    match trash::delete(path_ref) {
+    match move_to_macos_trash(path_ref) {
         Ok(_) => {
             log_deletion("Trash Single", &path_str, size, true, None);
             Ok(())
         }
-        Err(e) => {
-            let err_msg = e.to_string();
+        Err(err_msg) => {
             log_deletion("Trash Single", &path_str, size, false, Some(&err_msg));
             Err(CleanerError::Trash(err_msg))
         }
@@ -85,20 +141,19 @@ pub fn safe_trash_many_with_op(paths: &[String], operation: &str) -> CleanResult
 
     for path_str in paths {
         let path = Path::new(path_str);
-        if !path.exists() {
+        if path.symlink_metadata().is_err() {
             continue;
         }
 
         let size = calculate_path_size(path);
-        match trash::delete(path) {
+        match move_to_macos_trash(path) {
             Ok(_) => {
                 success_count += 1;
                 freed_bytes += size;
                 log_deletion(operation, path_str, size, true, None);
             }
-            Err(e) => {
-                let err_str = e.to_string();
-                log::error!("Failed to trash {}: {:?}", path_str, e);
+            Err(err_str) => {
+                log::error!("Failed to trash {}: {}", path_str, err_str);
                 log_deletion(operation, path_str, size, false, Some(&err_str));
                 failed_paths.push(path_str.clone());
             }
@@ -117,5 +172,26 @@ pub fn safe_trash_many_with_op(paths: &[String], operation: &str) -> CleanResult
         success_count,
         freed_bytes,
         failed_paths,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_unique_trash_destination_avoids_collision() {
+        let tmp = std::env::temp_dir().join(format!("brushcleaner_trash_test_{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let existing = tmp.join("Codex.dmg");
+        std::fs::write(&existing, b"existing").unwrap();
+
+        let src = PathBuf::from("/Users/test/Downloads/Codex.dmg");
+        let dest = unique_trash_destination(&tmp, &src);
+        assert_ne!(dest, existing);
+        assert!(dest.to_string_lossy().contains("Codex.dmg"));
+
+        let _ = std::fs::remove_file(&existing);
+        let _ = std::fs::remove_dir(&tmp);
     }
 }

@@ -226,7 +226,12 @@ pub fn scan_orphaned_leftovers(custom_rules: &[CustomRule]) -> Vec<AppLeftover> 
                         .trim_end_matches(".savedstate")
                         .trim_end_matches(".plist");
 
-                    if !installed_ids.contains(clean_id) {
+                    // Helpers like `<bundle_id>.ShipIt` / `.installer` belong to the installed parent app
+                    let belongs_to_installed = installed_ids.contains(clean_id)
+                        || installed_ids
+                            .iter()
+                            .any(|id| clean_id.starts_with(&format!("{}.", id)));
+                    if !belongs_to_installed {
                         let path = entry.path();
                         let path_str = path.to_string_lossy().to_string();
                         if !seen_paths.insert(path_str.clone()) {

@@ -477,6 +477,34 @@ public final class AppState: ObservableObject {
         }
     }
 
+    /// Instantly drop list entries whose files are gone, so the UI never shows stale rows
+    /// while the slower full rescan (can take ~20s on large caches) runs.
+    private func pruneDeletedEntries() {
+        let fm = FileManager.default
+        if let summary = junkSummary {
+            let sys = summary.systemJunk.filter { fm.fileExists(atPath: $0.path) }
+            let dev = summary.developerJunk.filter { fm.fileExists(atPath: $0.path) }
+            junkSummary = JunkScanSummary(
+                systemJunk: sys,
+                developerJunk: dev,
+                totalSystemBytes: sys.reduce(0) { $0 + $1.sizeBytes },
+                totalDevBytes: dev.reduce(0) { $0 + $1.sizeBytes }
+            )
+            selectedJunkPaths = selectedJunkPaths.intersection(Set((sys + dev).map { $0.path }))
+        }
+        orphanedItems = orphanedItems.filter { $0.items.contains { fm.fileExists(atPath: $0.path) } }
+        selectedOrphanIds = selectedOrphanIds.intersection(Set(orphanedItems.map { $0.id }))
+        refreshDiskStats()
+    }
+
+    private func refreshJunk() async {
+        let summary = await CleanerBridge.shared.scanJunk()
+        self.junkSummary = summary
+        let valid = Set((summary.systemJunk + summary.developerJunk).map { $0.path })
+        self.selectedJunkPaths = self.selectedJunkPaths.intersection(valid)
+        refreshDiskStats()
+    }
+
     private func refreshOrphans() async {
         let orphaned = await CleanerBridge.shared.scanOrphaned()
         self.orphanedItems = orphaned.sorted { $0.totalBytes > $1.totalBytes }
@@ -491,11 +519,12 @@ public final class AppState: ObservableObject {
         orphanCleanResult = nil
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "App Leftovers (\(leftover.appName))")
         selectedOrphanIds.remove(leftover.id)
+        pruneDeletedEntries()
         isCleaning = false
-        await refreshOrphans()
         self.lastCleanResult = res.successCount > 0 ? res : nil
         self.orphanCleanResult = res
         self.statusMessage = L10n.Orphaned.feedback(for: res, lang).message
+        await refreshOrphans()
     }
 
     public func cleanSelectedOrphans() async {
@@ -509,11 +538,12 @@ public final class AppState: ObservableObject {
         statusMessage = "Cleaning orphaned residues..."
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Clean Orphaned Leftovers")
         selectedOrphanIds.removeAll()
+        pruneDeletedEntries()
         isCleaning = false
-        await refreshOrphans()
         self.lastCleanResult = res.successCount > 0 ? res : nil
         self.orphanCleanResult = res
         self.statusMessage = L10n.Orphaned.feedback(for: res, lang).message
+        await refreshOrphans()
     }
 
     public func cleanSelectedJunk() async {
@@ -524,13 +554,13 @@ public final class AppState: ObservableObject {
         statusMessage = "Cleaning selected junk & caches..."
         let res = await CleanerBridge.shared.safeTrashPaths(paths, operation: "Clean Selected Junk")
         selectedJunkPaths.removeAll()
+        pruneDeletedEntries()
         isCleaning = false
-        self.junkSummary = await CleanerBridge.shared.scanJunk()
-        refreshDiskStats()
         self.lastCleanResult = res.successCount > 0 ? res : nil
         statusMessage = res.successCount > 0
             ? "Cleaned \(res.formattedFreed) safely to macOS Trash"
             : "Could not move selected junk item(s) to Trash"
+        await refreshJunk()
     }
 
     public func cleanAllSmartCare() async {
@@ -560,8 +590,8 @@ public final class AppState: ObservableObject {
             .map { $0.path }
         let res = await CleanerBridge.shared.safeTrashPaths(safePaths, operation: "Quick Cache Purge")
         self.lastCleanResult = res.successCount > 0 ? res : nil
-        self.junkSummary = await CleanerBridge.shared.scanJunk()
-        refreshDiskStats()
+        pruneDeletedEntries()
+        await refreshJunk()
     }
 
     public func openActivityLog() {
