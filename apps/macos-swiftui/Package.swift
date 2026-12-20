@@ -24,6 +24,9 @@ let package = Package(
             dependencies: ["CCleanerFFI"],
             path: "Sources",
             exclude: ["CCleanerFFI"],
+            resources: [
+                .process("Resources")
+            ],
             linkerSettings: [
                 .unsafeFlags([
                     "-LLibs",

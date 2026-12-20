@@ -15,6 +15,8 @@ public enum L10n {
             case .junk: return t(l, en: "System & Dev Junk", id: "Sampah Sistem & Dev")
             case .uninstaller: return t(l, en: "App Uninstaller", id: "Hapus Aplikasi")
             case .orphaned: return t(l, en: "Orphaned Files", id: "File Sisa")
+            case .trash: return t(l, en: "Trash", id: "Tempat Sampah")
+            case .network: return t(l, en: "Flush DNS & Net", id: "Flush DNS & Net")
             case .settings: return t(l, en: "Settings", id: "Pengaturan")
             }
         }
@@ -184,6 +186,14 @@ public enum L10n {
         public static func cleanFailedShort(_ l: ResolvedLanguage) -> String {
             t(l, en: "Clean Failed", id: "Pembersihan Gagal")
         }
+
+        public static func cleaningItems(count: Int, size: String, _ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Moving \(count) safe item(s) (\(size)) to macOS Trash...",
+                id: "Memindahkan \(count) item aman (\(size)) ke macOS Trash..."
+            )
+        }
     }
 
     // MARK: - Free Memory
@@ -275,12 +285,85 @@ public enum L10n {
             t(l, en: "Clean Selected", id: "Bersihkan Terpilih")
         }
 
+        public static func cleaningItems(count: Int, size: String, _ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Moving \(count) item(s) (\(size)) to macOS Trash...",
+                id: "Memindahkan \(count) item (\(size)) ke macOS Trash..."
+            )
+        }
+
         public static func analyzing(_ l: ResolvedLanguage) -> String {
             t(l, en: "Analyzing caches & build directories...", id: "Menganalisis cache & direktori build...")
         }
 
         public static func freedSummary(size: String, count: UInt64, _ l: ResolvedLanguage) -> String {
             t(l, en: "Freed \(size) (\(count) items moved to Trash)", id: "Dibebaskan \(size) (\(count) item dipindah ke Trash)")
+        }
+
+        public static func cleanPartialOrFailedSummary(successCount: UInt64, freedSize: String, failedCount: Int, _ l: ResolvedLanguage) -> String {
+            if successCount > 0 {
+                return t(
+                    l,
+                    en: "Freed \(freedSize) (\(successCount) cleaned, \(failedCount) failed)",
+                    id: "Dibebaskan \(freedSize) (\(successCount) berhasil, \(failedCount) gagal)"
+                )
+            }
+            return t(
+                l,
+                en: "\(failedCount) item(s) failed to clean",
+                id: "\(failedCount) item gagal dibersihkan"
+            )
+        }
+
+        public static func failedTag(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Failed", id: "Gagal")
+        }
+
+        public static func viewDetails(_ l: ResolvedLanguage) -> String {
+            t(l, en: "View Details", id: "Lihat Detail")
+        }
+
+        public static func failurePopupTitle(hasPartialSuccess: Bool, _ l: ResolvedLanguage) -> String {
+            if hasPartialSuccess {
+                return t(l, en: "Some Items Could Not Be Cleaned", id: "Beberapa Item Gagal Dibersihkan")
+            }
+            return t(l, en: "Failed to Clean Items", id: "Gagal Membersihkan Item")
+        }
+
+        public static func failurePopupSubtitle(successCount: UInt64, freedSize: String, failedCount: Int, _ l: ResolvedLanguage) -> String {
+            if successCount > 0 {
+                return t(
+                    l,
+                    en: "\(successCount) item(s) cleaned (\(freedSize)), while \(failedCount) item(s) failed and were kept in the list.",
+                    id: "\(successCount) item berhasil dibersihkan (\(freedSize)), sedangkan \(failedCount) item gagal dan tetap dipertahankan di daftar."
+                )
+            }
+            return t(
+                l,
+                en: "\(failedCount) item(s) could not be moved to Trash and were kept in the list.",
+                id: "\(failedCount) item gagal dipindahkan ke Trash dan tetap dipertahankan di daftar."
+            )
+        }
+
+        public static func failurePopupTip(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Tip: These items may be protected by macOS, currently in use by a running app, or require Full Disk Access.",
+                id: "Tips: Item ini mungkin dilindungi oleh macOS, sedang digunakan aplikasi yang berjalan, atau memerlukan izin Full Disk Access."
+            )
+        }
+
+        public static func defaultFailureReason(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Permission denied or item is protected/in use.",
+                id: "Izin ditolak atau item dilindungi/sedang digunakan."
+            )
+        }
+
+        public static func close(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Close", id: "Tutup")
         }
     }
 
@@ -405,6 +488,14 @@ public enum L10n {
             t(l, en: "Clean Selected (\(size))", id: "Bersihkan Terpilih (\(size))")
         }
 
+        public static func cleaningItems(count: Int, size: String, _ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Moving \(count) orphaned item(s) (\(size)) to macOS Trash...",
+                id: "Memindahkan \(count) file sisa (\(size)) ke macOS Trash..."
+            )
+        }
+
         public static func feedback(for res: CleanResult, _ l: ResolvedLanguage) -> (success: Bool, message: String) {
             if res.failedPaths.isEmpty && res.successCount > 0 {
                 return (true, t(
@@ -424,6 +515,359 @@ public enum L10n {
                     en: "Could not move item(s). Grant Full Disk Access in System Settings if protected.",
                     id: "Gagal memindahkan item. Pastikan Full Disk Access sudah diaktifkan di Settings."
                 ))
+            }
+        }
+    }
+
+    // MARK: - Trash
+    public enum Trash {
+        public static func title(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Trash", id: "Tempat Sampah (Trash)")
+        }
+
+        public static func subtitle(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Review cleaned files in macOS Trash and empty them directly in Finder without extra permissions.",
+                id: "Tinjau file hasil pembersihan di macOS Trash dan kosongkan langsung lewat Finder tanpa izin tambahan."
+            )
+        }
+
+        public static func cardTitle(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Manage & Empty Trash in Finder", id: "Kelola & Kosongkan Trash di Finder")
+        }
+
+        public static func cardDescription(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Every file cleaned by BrushCleaner is moved safely to macOS Trash. Open Trash in Finder to restore any item or permanently empty Trash with zero extra macOS permissions.",
+                id: "Setiap file yang dibersihkan oleh BrushCleaner dipindahkan dengan aman ke macOS Trash. Buka Trash di Finder untuk mengembalikan item atau mengosongkan Trash secara permanen tanpa izin tambahan."
+            )
+        }
+
+        public static func openInFinder(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Open Trash in Finder", id: "Buka Trash di Finder")
+        }
+
+        public static func finderHint(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Tip: Inside Finder's Trash window, click Empty in the top-right corner to permanently free up disk space.",
+                id: "Tips: Di jendela Trash Finder, klik tombol Empty (Kosongkan) di pojok kanan atas untuk menghapus permanen dan melegakan penyimpanan."
+            )
+        }
+    }
+
+    // MARK: - Network & Flush DNS
+    public enum Network {
+        public static func title(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Network & Flush DNS", id: "Jaringan & Flush DNS")
+        }
+
+        public static func subtitle(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Inspect active IP, DNS servers, ping latency, flush macOS DNS cache, and run a speed test.",
+                id: "Lihat info IP aktif, DNS yang digunakan, latency ping, bersihkan cache DNS macOS, dan tes kecepatan internet."
+            )
+        }
+
+        public static func flushDNSButton(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Flush DNS", id: "Flush DNS")
+        }
+
+        public static func flushingTitle(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Flushing DNS Cache...", id: "Membersihkan Cache DNS...")
+        }
+
+        public static func flushingMessage(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Clearing dscacheutil and reloading mDNSResponder...",
+                id: "Menghapus cache dscacheutil & memuat ulang mDNSResponder..."
+            )
+        }
+
+        public static func flushSuccess(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "DNS cache successfully flushed and mDNSResponder reloaded.",
+                id: "Cache DNS berhasil dibersihkan dan mDNSResponder telah dimuat ulang."
+            )
+        }
+
+        public static func flushFailed(detail: String, _ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Could not flush DNS cache: \(detail)",
+                id: "Gagal membersihkan cache DNS: \(detail)"
+            )
+        }
+
+        public static func connectionLabel(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Connection", id: "Koneksi")
+        }
+
+        public static func connected(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Connected", id: "Terhubung")
+        }
+
+        public static func offline(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Offline", id: "Offline")
+        }
+
+        public static func localIPLabel(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Local IP", id: "IP Lokal")
+        }
+
+        public static func publicIPLabel(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Public IP", id: "IP Publik")
+        }
+
+        public static func gatewayPrefix(_ gw: String, _ l: ResolvedLanguage) -> String {
+            t(l, en: "Gateway: \(gw)", id: "Gateway: \(gw)")
+        }
+
+        public static func pingLabel(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Ping Latency", id: "Ping")
+        }
+
+        public static func pingQuality(_ ms: Double, _ l: ResolvedLanguage) -> String {
+            if ms < 30 { return t(l, en: "Excellent", id: "Sangat Baik") }
+            if ms < 80 { return t(l, en: "Good", id: "Baik") }
+            if ms < 150 { return t(l, en: "Fair", id: "Cukup") }
+            return t(l, en: "High", id: "Tinggi")
+        }
+
+        public static func dnsSectionTitle(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Active DNS Servers", id: "DNS yang Digunakan")
+        }
+
+        public static func dnsSectionSubtitle(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Primary resolver servers currently used by macOS to translate domains.",
+                id: "Server DNS utama yang sedang dipakai macOS untuk resolusi domain."
+            )
+        }
+
+        public static func noDnsFound(_ l: ResolvedLanguage) -> String {
+            t(l, en: "No active DNS servers detected (check network connection).", id: "Tidak ada server DNS aktif terdeteksi (periksa koneksi jaringan).")
+        }
+
+        public static func primaryTag(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Primary", id: "Utama")
+        }
+
+        public static func copied(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Copied", id: "Disalin")
+        }
+
+        public static func copy(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Copy", id: "Salin")
+        }
+
+        public static func speedTestTitle(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Internet Speed Test", id: "Speed Test Internet")
+        }
+
+        public static func speedTestSubtitle(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Measure download, upload throughput, and network responsiveness via Apple NetworkQuality.",
+                id: "Ukur kecepatan download, upload, dan respons jaringan lewat Apple NetworkQuality bawaan macOS."
+            )
+        }
+
+        public static func startSpeedTest(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Start Speed Test", id: "Mulai Speed Test")
+        }
+
+        public static func testAgain(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Test Again", id: "Tes Ulang")
+        }
+
+        public static func testingSpeed(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Testing...", id: "Menguji...")
+        }
+
+        public static func runningSpeedTestStatus(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Running speed test (measuring download, upload & responsiveness)...",
+                id: "Menjalankan speed test (mengukur download, upload & latency)..."
+            )
+        }
+
+        public static func runningSpeedTestHint(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Measuring download & upload speeds (~8 seconds)...",
+                id: "Sedang mengukur kecepatan download & upload (~8 detik)..."
+            )
+        }
+
+        public static func speedTestReadyHint(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Click Start Speed Test to check your live download, upload, and latency.",
+                id: "Klik Mulai Speed Test untuk mengecek kecepatan download, upload, dan ping saat ini."
+            )
+        }
+
+        public static func speedTestDoneStatus(down: String, up: String, _ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Speed test complete — Download \(down), Upload \(up)",
+                id: "Speed test selesai — Download \(down), Upload \(up)"
+            )
+        }
+
+        public static func speedTestFailed(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Speed test failed. Please check your internet connection.", id: "Speed test gagal. Pastikan koneksi internet aktif.")
+        }
+
+        public static func downloadLabel(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Download", id: "Download")
+        }
+
+        public static func uploadLabel(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Upload", id: "Upload")
+        }
+
+        public static func latencyLabel(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Latency", id: "Latency")
+        }
+
+        public static func responsivenessTag(_ rpm: Int, _ l: ResolvedLanguage) -> String {
+            t(l, en: "\(rpm) RPM", id: "\(rpm) RPM")
+        }
+
+        public static func loadingNetwork(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Inspecting network, DNS & ping...", id: "Membaca info jaringan, DNS & ping...")
+        }
+
+        public static func yourProviderLabel(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Your ISP", id: "Provider (ISP)")
+        }
+
+        public static func testProviderLabel(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Test Server", id: "Server Tes")
+        }
+
+        public static func autoNearestServer(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Auto (Nearest)", id: "Auto (Terdekat)")
+        }
+
+        public static func changeServerHint(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Change Server", id: "Pilih Server")
+        }
+
+        public static func unknownProvider(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Detecting ISP...", id: "Mendeteksi ISP...")
+        }
+
+        public static func phaseReady(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Ready", id: "Siap")
+        }
+
+        public static func phaseConnecting(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Connecting...", id: "Menghubungkan...")
+        }
+
+        public static func phasePing(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Testing Ping...", id: "Menguji Ping...")
+        }
+
+        public static func phaseDownloadTimed(_ sec: Int, _ l: ResolvedLanguage) -> String {
+            t(l, en: "Download • \(sec)s", id: "Download • \(sec)d")
+        }
+
+        public static func phaseUploadTimed(_ sec: Int, _ l: ResolvedLanguage) -> String {
+            t(l, en: "Upload • \(sec)s", id: "Upload • \(sec)d")
+        }
+
+        public static func phaseDownload(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Testing Download...", id: "Menguji Download...")
+        }
+
+        public static func phaseUpload(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Testing Upload...", id: "Menguji Upload...")
+        }
+
+        public static func phaseDownAndUp(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Measuring Down & Up...", id: "Mengukur Down & Up...")
+        }
+
+        public static func phaseComplete(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Completed", id: "Selesai")
+        }
+
+        public static func recommendationsTitle(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Activity Recommendations", id: "Rekomendasi Aktivitas")
+        }
+
+        public static func recommendationsSubtitle(_ l: ResolvedLanguage) -> String {
+            t(
+                l,
+                en: "Estimated suitability based on your latest download, upload, and ping results.",
+                id: "Estimasi kelayakan berdasarkan hasil download, upload, dan ping terbaru kamu."
+            )
+        }
+
+        public static func recGameTitle(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Online Gaming", id: "Game Online")
+        }
+
+        public static func recBrowsingTitle(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Web Browsing", id: "Browsing")
+        }
+
+        public static func recStreamTitle(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Video Streaming", id: "Stream Video")
+        }
+
+        public static func recVideoCallTitle(_ l: ResolvedLanguage) -> String {
+            t(l, en: "Video Call", id: "Video Call")
+        }
+
+        public static func recGameDetail(rating: Int, _ l: ResolvedLanguage) -> String {
+            switch rating {
+            case 5: return t(l, en: "Ultra-low ping, competitive ready", id: "Ping sangat rendah, siap kompetitif")
+            case 4: return t(l, en: "Smooth online multiplayer", id: "Lancar untuk multiplayer online")
+            case 3: return t(l, en: "Playable for casual games", id: "Cukup baik untuk game kasual")
+            case 2: return t(l, en: "Noticeable lag possible", id: "Berpotensi terasa delay/lag")
+            default: return t(l, en: "High latency, unstable gaming", id: "Latency tinggi, kurang stabil")
+            }
+        }
+
+        public static func recBrowsingDetail(rating: Int, _ l: ResolvedLanguage) -> String {
+            switch rating {
+            case 5: return t(l, en: "Instant page loads & multi-tab", id: "Buka halaman instan & banyak tab")
+            case 4: return t(l, en: "Fast & responsive browsing", id: "Cepat & responsif")
+            case 3: return t(l, en: "Comfortable daily browsing", id: "Nyaman untuk browsing harian")
+            case 2: return t(l, en: "Heavy sites may load slowly", id: "Situs berat agak lambat dimuat")
+            default: return t(l, en: "Slow page loading", id: "Muat halaman terasa lambat")
+            }
+        }
+
+        public static func recStreamDetail(rating: Int, _ l: ResolvedLanguage) -> String {
+            switch rating {
+            case 5: return t(l, en: "4K UHD & multi-device ready", id: "4K UHD lancar di banyak perangkat")
+            case 4: return t(l, en: "4K / Full HD without buffering", id: "4K / Full HD tanpa buffering")
+            case 3: return t(l, en: "Smooth 1080p Full HD", id: "Lancar di kualitas 1080p Full HD")
+            case 2: return t(l, en: "Best at 720p HD", id: "Disarankan kualitas 720p HD")
+            default: return t(l, en: "480p SD, may buffer", id: "480p SD, rawan buffering")
+            }
+        }
+
+        public static func recVideoCallDetail(rating: Int, _ l: ResolvedLanguage) -> String {
+            switch rating {
+            case 5: return t(l, en: "HD group calls & screen share", id: "Meeting HD & share screen mulus")
+            case 4: return t(l, en: "Clear 1080p video calls", id: "Video call 1080p jernih & stabil")
+            case 3: return t(l, en: "Stable 720p standard calls", id: "Stabil untuk panggilan 720p")
+            case 2: return t(l, en: "Audio or low-res video best", id: "Lebih cocok audio / video rendah")
+            default: return t(l, en: "Audio-only recommended", id: "Disarankan panggilan suara saja")
             }
         }
     }

@@ -1,6 +1,6 @@
 use crate::error::CleanerError;
 use crate::logger::{log_activity, log_deletion};
-use crate::models::CleanResult;
+use crate::models::{CleanResult, FailedCleanItem};
 use jwalk::WalkDir;
 use std::path::{Path, PathBuf};
 
@@ -47,32 +47,50 @@ pub fn calculate_path_size<P: AsRef<Path>>(path: P) -> u64 {
 /// Finder AppleScript (`osascript`), avoiding TCC AppleEvents error -1743 in bundled .app builds.
 /// Falls back to atomic `std::fs::rename` into `~/.Trash` if `NSFileManager` declines a user path.
 fn move_to_macos_trash(path: &Path) -> Result<(), String> {
+    let primary_err: String;
+
     #[cfg(target_os = "macos")]
     {
         use trash::macos::{DeleteMethod, TrashContextExtMacos};
         let mut ctx = trash::TrashContext::new();
         ctx.set_delete_method(DeleteMethod::NsFileManager);
-        if ctx.delete(path).is_ok() {
-            return Ok(());
+        match ctx.delete(path) {
+            Ok(_) if path.symlink_metadata().is_err() => return Ok(()),
+            Ok(_) => {
+                primary_err = "Item still exists after Trash operation".to_string();
+            }
+            Err(e) => {
+                primary_err = e.to_string();
+            }
         }
     }
 
     #[cfg(not(target_os = "macos"))]
     {
-        if trash::delete(path).is_ok() {
-            return Ok(());
+        match trash::delete(path) {
+            Ok(_) if path.symlink_metadata().is_err() => return Ok(()),
+            Ok(_) => {
+                primary_err = "Item still exists after Trash operation".to_string();
+            }
+            Err(e) => {
+                primary_err = e.to_string();
+            }
         }
     }
 
     // Fallback: atomic move directly into ~/.Trash without overwriting existing Trash items
-    let home = dirs_home().ok_or_else(|| "Could not resolve HOME directory".to_string())?;
+    let home = dirs_home().ok_or_else(|| primary_err.clone())?;
     let trash_dir = home.join(".Trash");
     if !trash_dir.exists() {
-        return Err("~/.Trash directory does not exist".to_string());
+        return Err(primary_err);
     }
 
     let dest = unique_trash_destination(&trash_dir, path);
-    std::fs::rename(path, &dest).map_err(|e| e.to_string())
+    match std::fs::rename(path, &dest) {
+        Ok(_) if path.symlink_metadata().is_err() => Ok(()),
+        Ok(_) => Err("Item still exists after moving to Trash".to_string()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 fn unique_trash_destination(trash_dir: &Path, source: &Path) -> PathBuf {
@@ -133,6 +151,7 @@ pub fn safe_trash_many_with_op(paths: &[String], operation: &str) -> CleanResult
     let mut success_count = 0u64;
     let mut freed_bytes = 0u64;
     let mut failed_paths = Vec::new();
+    let mut failed_items = Vec::new();
 
     log_activity(
         "START",
@@ -141,8 +160,22 @@ pub fn safe_trash_many_with_op(paths: &[String], operation: &str) -> CleanResult
 
     for path_str in paths {
         let path = Path::new(path_str);
-        if path.symlink_metadata().is_err() {
-            continue;
+        match path.symlink_metadata() {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                continue;
+            }
+            Err(e) => {
+                let err_str = e.to_string();
+                log::error!("Cannot access {}: {}", path_str, err_str);
+                log_deletion(operation, path_str, 0, false, Some(&err_str));
+                failed_paths.push(path_str.clone());
+                failed_items.push(FailedCleanItem {
+                    path: path_str.clone(),
+                    reason: err_str,
+                });
+                continue;
+            }
         }
 
         let size = calculate_path_size(path);
@@ -156,6 +189,10 @@ pub fn safe_trash_many_with_op(paths: &[String], operation: &str) -> CleanResult
                 log::error!("Failed to trash {}: {}", path_str, err_str);
                 log_deletion(operation, path_str, size, false, Some(&err_str));
                 failed_paths.push(path_str.clone());
+                failed_items.push(FailedCleanItem {
+                    path: path_str.clone(),
+                    reason: err_str,
+                });
             }
         }
     }
@@ -172,6 +209,7 @@ pub fn safe_trash_many_with_op(paths: &[String], operation: &str) -> CleanResult
         success_count,
         freed_bytes,
         failed_paths,
+        failed_items,
     }
 }
 
@@ -193,5 +231,34 @@ mod tests {
 
         let _ = std::fs::remove_file(&existing);
         let _ = std::fs::remove_dir(&tmp);
+    }
+
+    #[test]
+    fn test_failed_trash_records_path_and_reason_without_deleting() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let base = std::env::temp_dir().join(format!("brushcleaner_fail_test_{}", std::process::id()));
+        let locked_dir = base.join("locked");
+        let target_file = locked_dir.join("undeletable.cache");
+
+        std::fs::create_dir_all(&locked_dir).unwrap();
+        std::fs::write(&target_file, b"keep-me").unwrap();
+        // Remove write/execute permission on parent so trashing/renaming fails
+        std::fs::set_permissions(&locked_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+        let target_str = target_file.to_string_lossy().to_string();
+        let res = safe_trash_many_with_op(&[target_str.clone()], "Test Failed Clean");
+
+        // Restore permissions so we can verify & clean up
+        std::fs::set_permissions(&locked_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(res.success_count, 0);
+        assert_eq!(res.failed_paths, vec![target_str.clone()]);
+        assert_eq!(res.failed_items.len(), 1);
+        assert_eq!(res.failed_items[0].path, target_str);
+        assert!(!res.failed_items[0].reason.is_empty());
+        assert!(target_file.exists(), "Failed item must remain untouched on disk");
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -24,19 +24,20 @@ public struct AppUninstallerSection: View {
         VStack(alignment: .leading, spacing: 14) {
             // Header
             HStack(spacing: 14) {
-                IconBadgeView(
-                    systemName: "square.grid.2x2.fill",
-                    gradient: BrushTheme.uninstallerGradient,
-                    size: 44
+                LucideBadgeView(
+                    icon: .package,
+                    tint: BrushTheme.inkPrimary,
+                    background: Color.white,
+                    size: 42
                 )
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.Uninstaller.title(state.lang))
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+                        .font(BrushFont.bold(20))
+                        .foregroundColor(BrushTheme.inkPrimary)
                     Text(L10n.Uninstaller.subtitle(state.lang))
-                        .font(.system(size: 12.5))
-                        .foregroundColor(BrushTheme.subtleText)
+                        .font(BrushFont.regular(12.5))
+                        .foregroundColor(BrushTheme.inkSecondary)
                 }
 
                 Spacer()
@@ -46,80 +47,69 @@ public struct AppUninstallerSection: View {
                         hideSystemApps.toggle()
                     }
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: hideSystemApps ? "eye.slash.fill" : "lock.shield.fill")
-                            .font(.system(size: 11))
+                    HStack(spacing: 6) {
+                        LucideIcon(hideSystemApps ? .eye : .shieldCheck, size: 13, strokeWidth: 1.9, color: BrushTheme.inkPrimary)
                         Text(hideSystemApps ? L10n.Uninstaller.systemHidden(state.lang) : L10n.Uninstaller.systemCount(protectedCount, state.lang))
-                            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                            .font(BrushFont.semibold(11.5))
                     }
                 }
                 .buttonStyle(GlassButtonStyle())
             }
             .padding(.horizontal, 24)
-            .padding(.top, 22)
+            .padding(.top, 12)
 
             if let fb = state.uninstallFeedback {
                 HStack(spacing: 10) {
-                    Image(systemName: fb.success ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundColor(fb.success ? Color(red: 0.20, green: 0.85, blue: 0.58) : .orange)
+                    LucideIcon(
+                        fb.success ? .checkCircle2 : .alertTriangle,
+                        size: 15,
+                        strokeWidth: 2,
+                        color: fb.success ? BrushTheme.limeDeep : Color(red: 0.84, green: 0.45, blue: 0.08)
+                    )
                     Text(fb.message)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.white)
+                        .font(BrushFont.medium(12))
+                        .foregroundColor(BrushTheme.inkPrimary)
                     Spacer()
                     Button {
                         state.uninstallFeedback = nil
                     } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(BrushTheme.mutedText)
+                        LucideIcon(.x, size: 12, strokeWidth: 2, color: BrushTheme.inkMuted)
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill((fb.success ? Color.green : Color.orange).opacity(0.16))
-                )
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder((fb.success ? Color.green : Color.orange).opacity(0.35), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder((fb.success ? BrushTheme.lime : BrushTheme.amber).opacity(0.55), lineWidth: 1)
                 )
                 .padding(.horizontal, 24)
             }
 
-            // Split Cards
+            // Split Bento Cards
             HStack(spacing: 14) {
                 // Left: Application List Card
                 VStack(spacing: 10) {
                     HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 12.5))
-                            .foregroundColor(BrushTheme.mutedText)
+                        LucideIcon(.search, size: 14, strokeWidth: 1.8, color: BrushTheme.inkMuted)
                         TextField(L10n.Uninstaller.searchPlaceholder(state.lang), text: $searchText)
                             .textFieldStyle(.plain)
-                            .font(.system(size: 13))
-                            .foregroundColor(.white)
+                            .font(BrushFont.regular(12.5))
+                            .foregroundColor(BrushTheme.inkPrimary)
                         if !searchText.isEmpty {
                             Button {
                                 searchText = ""
                             } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundColor(BrushTheme.mutedText)
+                                LucideIcon(.x, size: 12, strokeWidth: 2, color: BrushTheme.inkMuted)
                             }
                             .buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.white.opacity(0.07))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
-                    )
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BrushTheme.cardSurface))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(BrushTheme.cardBorder, lineWidth: 1))
 
                     ScrollView {
                         LazyVStack(spacing: 4) {
@@ -133,15 +123,13 @@ public struct AppUninstallerSection: View {
                                             .frame(width: 30, height: 30)
 
                                         VStack(alignment: .leading, spacing: 1.5) {
-                                            HStack(spacing: 5) {
-                                                Text(app.name)
-                                                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                                                    .foregroundColor(.white)
-                                                    .lineLimit(1)
-                                            }
+                                            Text(app.name)
+                                                .font(isSelected ? BrushFont.semibold(13) : BrushFont.medium(13))
+                                                .foregroundColor(BrushTheme.inkPrimary)
+                                                .lineLimit(1)
                                             Text(app.bundleId.isEmpty ? "Local bundle" : app.bundleId)
-                                                .font(.system(size: 10.5))
-                                                .foregroundColor(BrushTheme.mutedText)
+                                                .font(BrushFont.regular(10.5))
+                                                .foregroundColor(BrushTheme.inkMuted)
                                                 .lineLimit(1)
                                         }
 
@@ -149,22 +137,19 @@ public struct AppUninstallerSection: View {
 
                                         if app.isProtected {
                                             HStack(spacing: 3) {
-                                                Image(systemName: "lock.fill")
-                                                    .font(.system(size: 8.5))
+                                                LucideIcon(.lock, size: 9.5, strokeWidth: 2, color: BrushTheme.sky)
                                                 Text("macOS")
-                                                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                                                    .font(BrushFont.semibold(9.5))
                                             }
-                                            .foregroundColor(Color(red: 0.45, green: 0.78, blue: 1.0))
-                                            .lineLimit(1)
+                                            .foregroundColor(BrushTheme.sky)
                                             .fixedSize(horizontal: true, vertical: false)
                                             .padding(.horizontal, 6)
-                                            .padding(.vertical, 2.5)
-                                            .background(Capsule().fill(Color.blue.opacity(0.18)))
-                                            .overlay(Capsule().strokeBorder(Color.blue.opacity(0.35), lineWidth: 0.7))
+                                            .padding(.vertical, 3)
+                                            .background(Capsule().fill(BrushTheme.sky.opacity(0.12)))
                                         } else if let v = app.version {
                                             Text("v\(v)")
-                                                .font(.system(size: 10))
-                                                .foregroundColor(BrushTheme.mutedText)
+                                                .font(BrushFont.regular(10))
+                                                .foregroundColor(BrushTheme.inkMuted)
                                                 .lineLimit(1)
                                         }
                                     }
@@ -173,11 +158,11 @@ public struct AppUninstallerSection: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .background(
                                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(isSelected ? Color.white.opacity(0.13) : Color.clear)
+                                            .fill(isSelected ? BrushTheme.cardSurface : Color.clear)
                                     )
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .strokeBorder(isSelected ? Color.white.opacity(0.18) : Color.clear, lineWidth: 1)
+                                            .strokeBorder(isSelected ? BrushTheme.cardBorder : Color.clear, lineWidth: 1)
                                     )
                                     .contentShape(Rectangle())
                                 }
@@ -186,7 +171,7 @@ public struct AppUninstallerSection: View {
                         }
                     }
                 }
-                .glassCard(cornerRadius: 16, padding: 12)
+                .bentoCard(cornerRadius: 18, padding: 12)
                 .frame(width: 300)
 
                 // Right: Selected App Leftovers Card
@@ -196,15 +181,14 @@ public struct AppUninstallerSection: View {
                             AppIconView(path: app.appPath)
                                 .frame(width: 52, height: 52)
                             Text(app.name)
-                                .font(.system(size: 17, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
+                                .font(BrushFont.bold(17))
+                                .foregroundColor(BrushTheme.inkPrimary)
                             HStack(spacing: 8) {
                                 ProgressView()
                                     .controlSize(.small)
-                                    .tint(.white)
                                 Text(L10n.Uninstaller.scanningLeftovers(state.lang))
-                                    .font(.system(size: 12.5))
-                                    .foregroundColor(BrushTheme.subtleText)
+                                    .font(BrushFont.regular(12.5))
+                                    .foregroundColor(BrushTheme.inkSecondary)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -216,75 +200,63 @@ public struct AppUninstallerSection: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 8) {
                                     Text(app.name)
-                                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                                        .foregroundColor(.white)
+                                        .font(BrushFont.bold(18))
+                                        .foregroundColor(BrushTheme.inkPrimary)
                                     if app.isProtected {
                                         HStack(spacing: 4) {
-                                            Image(systemName: "lock.shield.fill")
-                                                .font(.system(size: 10))
+                                            LucideIcon(.shieldCheck, size: 11, strokeWidth: 2, color: BrushTheme.sky)
                                             Text(L10n.Uninstaller.macosProtected(state.lang))
-                                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                                .font(BrushFont.semibold(10.5))
                                         }
-                                        .foregroundColor(Color(red: 0.45, green: 0.78, blue: 1.0))
+                                        .foregroundColor(BrushTheme.sky)
                                         .padding(.horizontal, 8)
-                                        .padding(.vertical, 3)
-                                        .background(Capsule().fill(Color.blue.opacity(0.18)))
-                                        .overlay(Capsule().strokeBorder(Color.blue.opacity(0.38), lineWidth: 0.8))
+                                        .padding(.vertical, 3.5)
+                                        .background(Capsule().fill(BrushTheme.sky.opacity(0.12)))
                                     }
                                 }
                                 Text(app.appPath)
-                                    .font(.system(size: 11))
-                                    .foregroundColor(BrushTheme.mutedText)
+                                    .font(BrushFont.mono(10.5, weight: .regular))
+                                    .foregroundColor(BrushTheme.inkMuted)
                                     .lineLimit(1)
+                                    .truncationMode(.middle)
                             }
 
                             Spacer()
 
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text(leftover.formattedSize)
-                                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                                    .foregroundStyle(app.isProtected ? BrushTheme.junkGradient : BrushTheme.uninstallerGradient)
+                                    .font(BrushFont.bold(18))
+                                    .foregroundColor(BrushTheme.inkPrimary)
                                     .monospacedDigit()
                                 Text(L10n.Uninstaller.componentsCount(leftover.items.count, state.lang))
-                                    .font(.system(size: 11))
-                                    .foregroundColor(BrushTheme.mutedText)
+                                    .font(BrushFont.regular(11))
+                                    .foregroundColor(BrushTheme.inkMuted)
                             }
                         }
                         .padding(12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.white.opacity(0.05))
-                        )
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BrushTheme.cardSurface))
 
                         if app.isProtected {
                             HStack(spacing: 10) {
-                                Image(systemName: "lock.shield.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(Color(red: 0.45, green: 0.78, blue: 1.0))
+                                LucideIcon(.shieldCheck, size: 18, strokeWidth: 1.9, color: BrushTheme.sky)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(L10n.Uninstaller.builtInBannerTitle(state.lang))
-                                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                                        .foregroundColor(.white)
+                                        .font(BrushFont.semibold(12.5))
+                                        .foregroundColor(BrushTheme.inkPrimary)
                                     Text(L10n.Uninstaller.builtInBannerSubtitle(state.lang))
-                                        .font(.system(size: 11.5))
-                                        .foregroundColor(BrushTheme.subtleText)
+                                        .font(BrushFont.regular(11.5))
+                                        .foregroundColor(BrushTheme.inkSecondary)
                                 }
                                 Spacer()
                             }
                             .padding(11)
-                            .background(
-                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .fill(Color.blue.opacity(0.14))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .strokeBorder(Color.blue.opacity(0.32), lineWidth: 1)
-                            )
+                            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(BrushTheme.sky.opacity(0.10)))
+                            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(BrushTheme.sky.opacity(0.28), lineWidth: 1))
                         }
 
                         Text(L10n.Uninstaller.associatedFiles(state.lang))
-                            .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(BrushTheme.subtleText)
+                            .font(BrushFont.semibold(12.5))
+                            .foregroundColor(BrushTheme.inkSecondary)
 
                         ScrollView {
                             LazyVStack(spacing: 6) {
@@ -296,30 +268,32 @@ public struct AppUninstallerSection: View {
                                         }
                                     } label: {
                                         HStack(spacing: 10) {
-                                            Image(systemName: app.isProtected ? "lock.fill" : (isSelected ? "checkmark.circle.fill" : "circle"))
-                                                .font(.system(size: app.isProtected ? 12 : 16))
-                                                .foregroundStyle(
-                                                    app.isProtected
-                                                        ? AnyShapeStyle(Color.blue.opacity(0.6))
-                                                        : (isSelected ? AnyShapeStyle(BrushTheme.uninstallerGradient) : AnyShapeStyle(Color.white.opacity(0.3)))
-                                                )
-                                                .frame(width: 18)
+                                            LucideIcon(
+                                                app.isProtected ? .lock : (isSelected ? .checkCircle2 : .circle),
+                                                size: app.isProtected ? 13 : 17,
+                                                strokeWidth: isSelected ? 2.1 : 1.7,
+                                                color: app.isProtected
+                                                    ? BrushTheme.sky
+                                                    : (isSelected ? BrushTheme.limeDeep : BrushTheme.inkMuted)
+                                            )
+                                            .frame(width: 18)
 
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(item.category)
-                                                    .font(.system(size: 12.5, weight: .semibold))
-                                                    .foregroundColor(.white)
+                                                    .font(BrushFont.semibold(12.5))
+                                                    .foregroundColor(BrushTheme.inkPrimary)
                                                 Text(item.path)
-                                                    .font(.system(size: 10.5))
-                                                    .foregroundColor(BrushTheme.mutedText)
+                                                    .font(BrushFont.mono(10.5, weight: .regular))
+                                                    .foregroundColor(BrushTheme.inkMuted)
                                                     .lineLimit(1)
+                                                    .truncationMode(.middle)
                                             }
 
                                             Spacer()
 
                                             Text(item.formattedSize)
-                                                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                                                .foregroundColor(.white.opacity(0.9))
+                                                .font(BrushFont.semibold(12.5))
+                                                .foregroundColor(BrushTheme.inkPrimary)
                                                 .monospacedDigit()
                                         }
                                         .padding(.horizontal, 10)
@@ -327,7 +301,7 @@ public struct AppUninstallerSection: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .background(
                                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .fill(isSelected ? Color.white.opacity(0.06) : Color.clear)
+                                                .fill(isSelected ? BrushTheme.lime.opacity(0.10) : BrushTheme.cardSurface.opacity(0.55))
                                         )
                                         .contentShape(Rectangle())
                                     }
@@ -339,17 +313,19 @@ public struct AppUninstallerSection: View {
 
                         HStack {
                             Text(app.isProtected ? L10n.Uninstaller.removalDisabledNote(state.lang) : L10n.Uninstaller.safeTrashNote(state.lang))
-                                .font(.system(size: 11))
-                                .foregroundColor(BrushTheme.mutedText)
+                                .font(BrushFont.regular(11))
+                                .foregroundColor(BrushTheme.inkMuted)
                             Spacer()
                             if app.isProtected {
-                                Label(L10n.Uninstaller.protectedSystemApp(state.lang), systemImage: "lock.shield.fill")
-                                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                                    .foregroundColor(Color(red: 0.45, green: 0.78, blue: 1.0))
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 9)
-                                    .background(Capsule().fill(Color.blue.opacity(0.15)))
-                                    .overlay(Capsule().strokeBorder(Color.blue.opacity(0.35), lineWidth: 1))
+                                HStack(spacing: 6) {
+                                    LucideIcon(.shieldCheck, size: 13, strokeWidth: 2, color: BrushTheme.sky)
+                                    Text(L10n.Uninstaller.protectedSystemApp(state.lang))
+                                        .font(BrushFont.semibold(12))
+                                }
+                                .foregroundColor(BrushTheme.sky)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BrushTheme.sky.opacity(0.12)))
                             } else {
                                 Button {
                                     showUninstallConfirmation = true
@@ -360,39 +336,45 @@ public struct AppUninstallerSection: View {
                                                 .controlSize(.small)
                                                 .tint(.white)
                                         } else {
-                                            Image(systemName: "trash.fill")
+                                            LucideIcon(
+                                                .trash2,
+                                                size: 14,
+                                                strokeWidth: 2,
+                                                color: (!state.selectedLeftoverPaths.isEmpty && !state.isCleaning) ? .white : BrushTheme.inkMuted
+                                            )
                                         }
                                         Text(L10n.Uninstaller.uninstallButton(ByteFormatter.format(state.selectedLeftoverBytes), state.lang))
                                     }
                                 }
-                                .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.uninstallerGradient, glowColor: .red))
+                                .buttonStyle(GradientPillButtonStyle())
                                 .disabled(state.selectedLeftoverPaths.isEmpty || state.isCleaning)
                             }
                         }
                     } else {
                         VStack(spacing: 12) {
-                            IconBadgeView(
-                                systemName: "cursorarrow.click.2",
-                                gradient: BrushTheme.uninstallerGradient,
+                            LucideBadgeView(
+                                icon: .package,
+                                tint: BrushTheme.inkPrimary,
+                                background: BrushTheme.cardSurface,
                                 size: 48
                             )
                             Text(L10n.Uninstaller.selectAppTitle(state.lang))
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
+                                .font(BrushFont.bold(16))
+                                .foregroundColor(BrushTheme.inkPrimary)
                             Text(L10n.Uninstaller.selectAppSubtitle(state.lang))
-                                .font(.system(size: 12.5))
-                                .foregroundColor(BrushTheme.subtleText)
+                                .font(BrushFont.regular(12.5))
+                                .foregroundColor(BrushTheme.inkSecondary)
                                 .multilineTextAlignment(.center)
                                 .frame(maxWidth: 300)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .glassCard(cornerRadius: 16, padding: 16)
+                .bentoCard(cornerRadius: 18, padding: 16)
                 .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, 16)
+            .padding(.bottom, 14)
         }
         .alert(
             L10n.Uninstaller.confirmTitle(state.selectedAppInfo?.name ?? "Application", state.lang),
@@ -439,9 +421,7 @@ struct AppIconView: View {
                 .interpolation(.medium)
                 .scaledToFit()
         } else {
-            Image(systemName: "app.fill")
-                .resizable()
-                .foregroundColor(.secondary)
+            LucideBadgeView(icon: .appWindow, tint: BrushTheme.inkSecondary, background: BrushTheme.cardSurface, size: 30)
         }
     }
 }
