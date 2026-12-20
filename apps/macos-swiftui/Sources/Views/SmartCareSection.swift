@@ -411,14 +411,19 @@ public struct SmartCareSection: View {
                 .foregroundColor(BrushTheme.inkPrimary)
                 .monospacedDigit()
 
-            // Multi-segment pill bar
-            HStack(spacing: 3) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    let frac = max(0.06, Double(row.bytes) / Double(total))
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(row.bytes > 0 ? row.color : BrushTheme.cardSurface)
-                        .frame(maxWidth: .infinity)
-                        .layoutPriority(frac)
+            // Multi-segment pill bar (proportional widths via GeometryReader)
+            GeometryReader { geo in
+                let totalSpacing: CGFloat = CGFloat(max(0, rows.count - 1)) * 3
+                let usableW = max(20, geo.size.width - totalSpacing)
+                HStack(spacing: 3) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        let frac = state.totalReclaimableBytes > 0
+                            ? max(0.06, Double(row.bytes) / Double(total))
+                            : 0.25
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(row.bytes > 0 ? row.color : BrushTheme.cardSurface)
+                            .frame(width: max(8, usableW * CGFloat(frac)))
+                    }
                 }
             }
             .frame(height: 16)
