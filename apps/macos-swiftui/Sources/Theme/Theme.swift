@@ -18,15 +18,19 @@ public enum BrushFonts {
         ]
 
         var candidateDirs: [URL] = []
-        #if SWIFT_PACKAGE
-        if let modURL = Bundle.module.resourceURL {
-            candidateDirs.append(modURL)
-            candidateDirs.append(modURL.appendingPathComponent("Fonts"))
-        }
-        #endif
         if let mainRes = Bundle.main.resourceURL {
             candidateDirs.append(mainRes)
             candidateDirs.append(mainRes.appendingPathComponent("Fonts"))
+        }
+        // Safely probe SwiftPM's resource bundle without invoking Bundle.module,
+        // which calls fatalError() when packaged into a standalone .app bundle.
+        let spmBundleName = "BrushCleanerMac_BrushCleanerMac.bundle"
+        for root in [Bundle.main.resourceURL, Bundle.main.bundleURL].compactMap({ $0 }) {
+            if let spmBundle = Bundle(url: root.appendingPathComponent(spmBundleName)),
+               let modURL = spmBundle.resourceURL {
+                candidateDirs.append(modURL)
+                candidateDirs.append(modURL.appendingPathComponent("Fonts"))
+            }
         }
         let sourceFontsDir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent() // Theme

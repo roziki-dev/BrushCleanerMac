@@ -32,7 +32,8 @@ echo "==> Building BrushCleanerMac SwiftUI app (Release, statically linked with 
 cd "$PROJECT_ROOT/apps/macos-swiftui"
 swift build -c release
 
-SWIFT_BIN="$(swift build -c release --show-bin-path)/BrushCleanerMac"
+SWIFT_BIN_DIR="$(swift build -c release --show-bin-path)"
+SWIFT_BIN="$SWIFT_BIN_DIR/BrushCleanerMac"
 if [ ! -f "$SWIFT_BIN" ]; then
   echo "Error: Swift release binary not found at $SWIFT_BIN"
   exit 1
@@ -78,6 +79,10 @@ fi
 
 if [ -d "$PROJECT_ROOT/apps/macos-swiftui/Sources/Resources/Fonts" ]; then
   cp -R "$PROJECT_ROOT/apps/macos-swiftui/Sources/Resources/Fonts" "$APP_BUNDLE/Contents/Resources/Fonts"
+fi
+
+if [ -d "$SWIFT_BIN_DIR/BrushCleanerMac_BrushCleanerMac.bundle" ]; then
+  cp -R "$SWIFT_BIN_DIR/BrushCleanerMac_BrushCleanerMac.bundle" "$APP_BUNDLE/Contents/Resources/"
 fi
 
 cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
