@@ -6,6 +6,10 @@ struct BrushCleanerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @Environment(\.openWindow) private var openWindow
 
+    init() {
+        BrushFonts.registerAll()
+    }
+
     var body: some Scene {
         WindowGroup(id: "main-window") {
             MainView(state: AppState.shared)
@@ -25,7 +29,7 @@ struct BrushCleanerApp: App {
                 }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 980, height: 640)
+        .defaultSize(width: 1120, height: 720)
     }
 }
 
@@ -192,6 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        BrushFonts.registerAll()
         NSApp.setActivationPolicy(.regular)
         applyCustomAppIconIfNeeded()
         NSApp.activate(ignoringOtherApps: true)
@@ -223,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.isMovableByWindowBackground = true
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = NSColor(red: 0.08, green: 0.07, blue: 0.15, alpha: 1.0)
+        window.backgroundColor = NSColor(red: 0.957, green: 0.961, blue: 0.969, alpha: 1.0)
     }
 
     private func findCandidateMainWindow() -> NSWindow? {

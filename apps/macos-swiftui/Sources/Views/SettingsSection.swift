@@ -17,57 +17,53 @@ public struct SettingsSection: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             // Header
             HStack(spacing: 14) {
-                IconBadgeView(
-                    systemName: "gearshape.fill",
-                    gradient: BrushTheme.settingsGradient,
-                    size: 44
+                LucideBadgeView(
+                    icon: .settings,
+                    tint: BrushTheme.inkPrimary,
+                    background: Color.white,
+                    size: 42
                 )
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.Settings.title(l))
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+                        .font(BrushFont.bold(20))
+                        .foregroundColor(BrushTheme.inkPrimary)
                     Text(L10n.Settings.subtitle(l))
-                        .font(.system(size: 12.5))
-                        .foregroundColor(BrushTheme.subtleText)
+                        .font(BrushFont.regular(12.5))
+                        .foregroundColor(BrushTheme.inkSecondary)
                 }
 
                 Spacer()
             }
             .padding(.horizontal, 24)
-            .padding(.top, 22)
+            .padding(.top, 12)
 
             ScrollView {
                 VStack(spacing: 14) {
-                    // 1. Menu Bar, Startup & Watcher Card
+                    // 1. General & Startup Card
                     VStack(alignment: .leading, spacing: 14) {
                         Text(L10n.Settings.generalSection(l))
-                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.92))
+                            .font(BrushFont.semibold(13.5))
+                            .foregroundColor(BrushTheme.inkPrimary)
 
-                        // Status Bar Widget Toggle
                         HStack(spacing: 14) {
-                            IconBadgeView(
-                                systemName: "menubar.rectangle",
-                                gradient: BrushTheme.junkGradient,
-                                size: 34
-                            )
+                            LucideBadgeView(icon: .appWindow, tint: BrushTheme.inkPrimary, background: BrushTheme.cardSurface, size: 36)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(L10n.Settings.statusBarTitle(l))
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundColor(.white)
+                                    .font(BrushFont.semibold(13))
+                                    .foregroundColor(BrushTheme.inkPrimary)
                                 Text(L10n.Settings.statusBarSubtitle(l))
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(BrushTheme.subtleText)
+                                    .font(BrushFont.regular(11.5))
+                                    .foregroundColor(BrushTheme.inkSecondary)
                             }
                             Spacer()
                             Toggle("", isOn: $showMenuBarWidget)
                                 .toggleStyle(.switch)
                                 .labelsHidden()
-                                .tint(Color(red: 0.16, green: 0.72, blue: 0.94))
+                                .tint(BrushTheme.lime)
                                 .onChange(of: showMenuBarWidget) { newValue in
                                     StatusBarController.shared.setVisible(newValue)
                                     CleanerBridge.shared.logActivity(
@@ -76,28 +72,22 @@ public struct SettingsSection: View {
                                     )
                                 }
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
 
-                        Divider()
-                            .overlay(Color.white.opacity(0.08))
+                        Divider().overlay(BrushTheme.subtleDivider)
 
-                        // Auto Startup (Launch at Login) Toggle
                         HStack(spacing: 14) {
-                            IconBadgeView(
-                                systemName: "power.circle.fill",
-                                gradient: BrushTheme.memoryGradient,
-                                size: 34
-                            )
+                            LucideBadgeView(icon: .power, tint: BrushTheme.limeDeep, background: BrushTheme.lime.opacity(0.14), size: 36)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(L10n.Settings.autoStartTitle(l))
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundColor(.white)
+                                    .font(BrushFont.semibold(13))
+                                    .foregroundColor(BrushTheme.inkPrimary)
                                 Text(L10n.Settings.autoStartSubtitle(l))
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(BrushTheme.subtleText)
+                                    .font(BrushFont.regular(11.5))
+                                    .foregroundColor(BrushTheme.inkSecondary)
                                 Text(state.launchAtLoginDetail)
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundColor(state.launchAtLogin ? Color(red: 0.20, green: 0.85, blue: 0.58) : BrushTheme.mutedText)
+                                    .font(BrushFont.medium(10.5))
+                                    .foregroundColor(state.launchAtLogin ? BrushTheme.limeDeep : BrushTheme.inkMuted)
                             }
                             Spacer()
                             Toggle(
@@ -111,83 +101,67 @@ public struct SettingsSection: View {
                             )
                             .toggleStyle(.switch)
                             .labelsHidden()
-                            .tint(Color(red: 0.16, green: 0.84, blue: 0.58))
+                            .tint(BrushTheme.lime)
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
 
-                        Divider()
-                            .overlay(Color.white.opacity(0.08))
+                        Divider().overlay(BrushTheme.subtleDivider)
 
-                        // Background Trash Watcher Toggle
                         HStack(spacing: 14) {
-                            IconBadgeView(
-                                systemName: "eye.circle.fill",
-                                gradient: BrushTheme.uninstallerGradient,
-                                size: 34
-                            )
+                            LucideBadgeView(icon: .eye, tint: Color(red: 0.84, green: 0.45, blue: 0.08), background: BrushTheme.amber.opacity(0.16), size: 36)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(L10n.Settings.trashWatcherTitle(l))
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundColor(.white)
+                                    .font(BrushFont.semibold(13))
+                                    .foregroundColor(BrushTheme.inkPrimary)
                                 Text(L10n.Settings.trashWatcherSubtitle(l))
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(BrushTheme.subtleText)
+                                    .font(BrushFont.regular(11.5))
+                                    .foregroundColor(BrushTheme.inkSecondary)
                             }
                             Spacer()
                             Toggle("", isOn: $state.trashWatcherEnabled)
                                 .toggleStyle(.switch)
                                 .labelsHidden()
-                                .tint(.orange)
+                                .tint(BrushTheme.lime)
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
                     }
-                    .glassCard(cornerRadius: 16, padding: 18)
+                    .bentoCard(cornerRadius: 18, padding: 18)
 
-                    // 2. Appearance Card
+                    // 2. Appearance & Language Card
                     VStack(alignment: .leading, spacing: 14) {
                         Text(L10n.Settings.appearanceSection(l))
-                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.92))
+                            .font(BrushFont.semibold(13.5))
+                            .foregroundColor(BrushTheme.inkPrimary)
 
                         HStack(spacing: 14) {
-                            IconBadgeView(
-                                systemName: "snowflake",
-                                gradient: BrushTheme.smartCareGradient,
-                                size: 34
-                            )
+                            LucideBadgeView(icon: .snowflake, tint: BrushTheme.sky, background: BrushTheme.sky.opacity(0.12), size: 36)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(L10n.Settings.snowfallTitle(l))
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundColor(.white)
+                                    .font(BrushFont.semibold(13))
+                                    .foregroundColor(BrushTheme.inkPrimary)
                                 Text(L10n.Settings.snowfallSubtitle(l))
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(BrushTheme.subtleText)
+                                    .font(BrushFont.regular(11.5))
+                                    .foregroundColor(BrushTheme.inkSecondary)
                             }
                             Spacer()
                             Toggle("", isOn: $state.snowEffectEnabled)
                                 .toggleStyle(.switch)
                                 .labelsHidden()
-                                .tint(.pink)
+                                .tint(BrushTheme.lime)
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
 
-                        Divider()
-                            .overlay(Color.white.opacity(0.08))
+                        Divider().overlay(BrushTheme.subtleDivider)
 
-                        // Compact Language Dropdown Row
                         HStack(spacing: 14) {
-                            IconBadgeView(
-                                systemName: "globe",
-                                gradient: BrushTheme.settingsGradient,
-                                size: 34
-                            )
+                            LucideBadgeView(icon: .globe, tint: BrushTheme.indigo, background: BrushTheme.indigo.opacity(0.12), size: 36)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(L10n.Settings.languageSection(l))
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundColor(.white)
+                                    .font(BrushFont.semibold(13))
+                                    .foregroundColor(BrushTheme.inkPrimary)
                                 Text(L10n.Settings.appLanguageSubtitle(l))
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(BrushTheme.subtleText)
+                                    .font(BrushFont.regular(11.5))
+                                    .foregroundColor(BrushTheme.inkSecondary)
                             }
                             Spacer()
 
@@ -208,47 +182,41 @@ public struct SettingsSection: View {
                             } label: {
                                 HStack(spacing: 6) {
                                     Text(state.appLanguage.displayName(in: l))
-                                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                                        .foregroundColor(.white.opacity(0.92))
+                                        .font(BrushFont.medium(12))
+                                        .foregroundColor(BrushTheme.inkPrimary)
                                         .lineLimit(1)
-                                    Image(systemName: "chevron.up.chevron.down")
-                                        .font(.system(size: 9.5, weight: .semibold))
-                                        .foregroundColor(BrushTheme.subtleText)
+                                    LucideIcon(.chevronUpDown, size: 12, strokeWidth: 2, color: BrushTheme.inkSecondary)
                                 }
                                 .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Capsule().fill(Color.white.opacity(0.08)))
-                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                                .padding(.vertical, 7)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BrushTheme.cardSurface))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(BrushTheme.cardBorder, lineWidth: 1))
                             }
                             .menuStyle(.borderlessButton)
                             .fixedSize()
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
                     }
-                    .glassCard(cornerRadius: 16, padding: 18)
+                    .bentoCard(cornerRadius: 18, padding: 18)
 
-                    // 3. Command Line Tool (Optional) Card
+                    // 3. Command Line Tool Card
                     VStack(alignment: .leading, spacing: 14) {
                         Text(L10n.Settings.cliSection(l))
-                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.92))
+                            .font(BrushFont.semibold(13.5))
+                            .foregroundColor(BrushTheme.inkPrimary)
 
                         HStack(spacing: 14) {
-                            IconBadgeView(
-                                systemName: "terminal.fill",
-                                gradient: BrushTheme.junkGradient,
-                                size: 34
-                            )
+                            LucideBadgeView(icon: .terminal, tint: BrushTheme.inkPrimary, background: BrushTheme.cardSurface, size: 36)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(L10n.Settings.cliTitle(l))
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundColor(.white)
+                                    .font(BrushFont.semibold(13))
+                                    .foregroundColor(BrushTheme.inkPrimary)
                                 Text(L10n.Settings.cliSubtitle(l))
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(BrushTheme.subtleText)
+                                    .font(BrushFont.regular(11.5))
+                                    .foregroundColor(BrushTheme.inkSecondary)
                                 Text(cliStatusDescription)
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundColor(state.cliStatus.isInstalled ? Color(red: 0.20, green: 0.85, blue: 0.58) : BrushTheme.mutedText)
+                                    .font(BrushFont.medium(10.5))
+                                    .foregroundColor(state.cliStatus.isInstalled ? BrushTheme.limeDeep : BrushTheme.inkMuted)
                             }
                             Spacer()
 
@@ -257,11 +225,11 @@ public struct SettingsSection: View {
                                     .controlSize(.small)
                             } else if state.cliStatus.isHomebrewManaged {
                                 Text(L10n.Settings.homebrewBadge(l))
-                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                    .foregroundColor(Color(red: 0.20, green: 0.85, blue: 0.58))
+                                    .font(BrushFont.semibold(11))
+                                    .foregroundColor(BrushTheme.limeDeep)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)
-                                    .background(Capsule().fill(Color.green.opacity(0.16)))
+                                    .background(Capsule().fill(BrushTheme.lime.opacity(0.16)))
                             } else if state.cliStatus.isInstalled {
                                 Button(L10n.Settings.uninstallCliButton(l)) {
                                     state.uninstallCliTool()
@@ -271,33 +239,34 @@ public struct SettingsSection: View {
                                 Button(L10n.Settings.installCliButton(l)) {
                                     state.installCliTool()
                                 }
-                                .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.junkGradient, glowColor: .cyan))
+                                .buttonStyle(GradientPillButtonStyle())
                                 .disabled(state.cliStatus.bundledSourcePath == nil)
                             }
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
                     }
-                    .glassCard(cornerRadius: 16, padding: 18)
+                    .bentoCard(cornerRadius: 18, padding: 18)
 
-                    // 4. System Access & Logs Card
+                    // 4. Security & Activity Logs Card
                     VStack(alignment: .leading, spacing: 14) {
                         Text(L10n.Settings.securitySection(l))
-                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.92))
+                            .font(BrushFont.semibold(13.5))
+                            .foregroundColor(BrushTheme.inkPrimary)
 
                         HStack(spacing: 14) {
-                            IconBadgeView(
-                                systemName: state.hasFullDiskAccess ? "checkmark.shield.fill" : "exclamationmark.shield.fill",
-                                gradient: state.hasFullDiskAccess ? BrushTheme.successGradient : BrushTheme.orphanedGradient,
-                                size: 34
+                            LucideBadgeView(
+                                icon: state.hasFullDiskAccess ? .shieldCheck : .shieldAlert,
+                                tint: state.hasFullDiskAccess ? BrushTheme.limeDeep : Color(red: 0.84, green: 0.45, blue: 0.08),
+                                background: state.hasFullDiskAccess ? BrushTheme.lime.opacity(0.16) : BrushTheme.amber.opacity(0.18),
+                                size: 36
                             )
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(L10n.Common.fullDiskAccessGranted(l))
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundColor(.white)
+                                    .font(BrushFont.semibold(13))
+                                    .foregroundColor(BrushTheme.inkPrimary)
                                 Text(state.hasFullDiskAccess ? L10n.Settings.fdaGrantedDesc(l) : L10n.Settings.fdaMissingDesc(l))
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(BrushTheme.subtleText)
+                                    .font(BrushFont.regular(11.5))
+                                    .foregroundColor(BrushTheme.inkSecondary)
                             }
                             Spacer()
                             Button(L10n.Settings.openSettings(l)) {
@@ -305,25 +274,21 @@ public struct SettingsSection: View {
                             }
                             .buttonStyle(GlassButtonStyle())
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
 
-                        Divider()
-                            .overlay(Color.white.opacity(0.08))
+                        Divider().overlay(BrushTheme.subtleDivider)
 
                         HStack(spacing: 14) {
-                            IconBadgeView(
-                                systemName: "doc.text.fill",
-                                gradient: BrushTheme.settingsGradient,
-                                size: 34
-                            )
+                            LucideBadgeView(icon: .fileText, tint: BrushTheme.inkPrimary, background: BrushTheme.cardSurface, size: 36)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(L10n.Common.activityLog(l))
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundColor(.white)
+                                    .font(BrushFont.semibold(13))
+                                    .foregroundColor(BrushTheme.inkPrimary)
                                 Text(CleanerBridge.shared.logFileURL.path)
-                                    .font(.system(size: 10.5))
-                                    .foregroundColor(BrushTheme.mutedText)
+                                    .font(BrushFont.mono(10.5, weight: .regular))
+                                    .foregroundColor(BrushTheme.inkMuted)
                                     .lineLimit(1)
+                                    .truncationMode(.middle)
                             }
                             Spacer()
                             Button(L10n.Settings.openLog(l)) {
@@ -331,38 +296,38 @@ public struct SettingsSection: View {
                             }
                             .buttonStyle(GlassButtonStyle())
                         }
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 2)
                     }
-                    .glassCard(cornerRadius: 16, padding: 18)
+                    .bentoCard(cornerRadius: 18, padding: 18)
 
-                    // 4. About & Version Card
+                    // 5. About Card
                     VStack(alignment: .leading, spacing: 12) {
                         Text(L10n.Settings.aboutSection(l))
-                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white.opacity(0.92))
+                            .font(BrushFont.semibold(13.5))
+                            .foregroundColor(BrushTheme.inkPrimary)
 
                         HStack(spacing: 14) {
-                            AppBrandIconView(size: 44)
+                            AppBrandIconView(size: 42)
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 8) {
                                     Text("BrushCleanerMac")
-                                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                                        .foregroundColor(.white)
+                                        .font(BrushFont.bold(14))
+                                        .foregroundColor(BrushTheme.inkPrimary)
                                     Text(BrushAppInfo.fullVersion)
-                                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                        .foregroundColor(.white.opacity(0.9))
+                                        .font(BrushFont.semibold(10.5))
+                                        .foregroundColor(BrushTheme.inkPrimary)
                                         .padding(.horizontal, 8)
-                                        .padding(.vertical, 2.5)
-                                        .background(Capsule().fill(Color.white.opacity(0.12)))
+                                        .padding(.vertical, 3)
+                                        .background(Capsule().fill(BrushTheme.cardSurface))
                                 }
                                 Text("\(BrushAppInfo.architecture) • macOS \(BrushAppInfo.macOSVersion)")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(BrushTheme.mutedText)
+                                    .font(BrushFont.regular(11))
+                                    .foregroundColor(BrushTheme.inkMuted)
                             }
                             Spacer()
                         }
                     }
-                    .glassCard(cornerRadius: 16, padding: 18)
+                    .bentoCard(cornerRadius: 18, padding: 18)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 20)

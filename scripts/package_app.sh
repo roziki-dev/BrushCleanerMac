@@ -76,6 +76,10 @@ if [ -d "$PROJECT_ROOT/rules" ]; then
   cp -R "$PROJECT_ROOT/rules" "$APP_BUNDLE/Contents/Resources/rules"
 fi
 
+if [ -d "$PROJECT_ROOT/apps/macos-swiftui/Sources/Resources/Fonts" ]; then
+  cp -R "$PROJECT_ROOT/apps/macos-swiftui/Sources/Resources/Fonts" "$APP_BUNDLE/Contents/Resources/Fonts"
+fi
+
 cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

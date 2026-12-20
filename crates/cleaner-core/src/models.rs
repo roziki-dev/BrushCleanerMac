@@ -44,10 +44,18 @@ pub struct JunkScanSummary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FailedCleanItem {
+    pub path: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CleanResult {
     pub success_count: u64,
     pub freed_bytes: u64,
     pub failed_paths: Vec<String>,
+    #[serde(default)]
+    pub failed_items: Vec<FailedCleanItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

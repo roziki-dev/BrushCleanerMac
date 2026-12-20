@@ -108,13 +108,14 @@ mod tests {
     #[test]
     fn test_log_deletion_format() {
         log_deletion("Test Op", "/tmp/test_file.txt", 1024 * 1024, true, None);
-        let recent = read_recent_logs(5);
-        assert!(!recent.is_empty());
-        let last = recent.last().unwrap();
-        assert!(last.contains("[DELETED]"));
-        assert!(last.contains("Test Op"));
-        assert!(last.contains("/tmp/test_file.txt"));
-        assert!(last.contains("1.00 MB"));
-        assert!(last.contains("Status: Moved to macOS Trash"));
+        let recent = read_recent_logs(20);
+        let matched = recent
+            .iter()
+            .rev()
+            .find(|line| line.contains("Test Op") && line.contains("/tmp/test_file.txt"))
+            .expect("Expected deletion log entry in recent logs");
+        assert!(matched.contains("[DELETED]"));
+        assert!(matched.contains("1.00 MB"));
+        assert!(matched.contains("Status: Moved to macOS Trash"));
     }
 }

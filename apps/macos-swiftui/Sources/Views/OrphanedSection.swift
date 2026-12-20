@@ -8,79 +8,82 @@ public struct OrphanedSection: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             // Header
             HStack(spacing: 14) {
-                IconBadgeView(
-                    systemName: "shippingbox.fill",
-                    gradient: BrushTheme.orphanedGradient,
-                    size: 44
+                LucideBadgeView(
+                    icon: .folderSearch,
+                    tint: BrushTheme.inkPrimary,
+                    background: Color.white,
+                    size: 42
                 )
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.Orphaned.title(state.lang))
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+                        .font(BrushFont.bold(20))
+                        .foregroundColor(BrushTheme.inkPrimary)
                     Text(L10n.Orphaned.subtitle(state.lang))
-                        .font(.system(size: 12.5))
-                        .foregroundColor(BrushTheme.subtleText)
+                        .font(BrushFont.regular(12.5))
+                        .foregroundColor(BrushTheme.inkSecondary)
                 }
 
                 Spacer()
 
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(ByteFormatter.format(state.totalOrphanedBytes))
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundStyle(BrushTheme.orphanedGradient)
+                        .font(BrushFont.bold(22))
+                        .foregroundColor(BrushTheme.inkPrimary)
                         .monospacedDigit()
                     Text(L10n.Orphaned.itemsCount(state.orphanedItems.count, state.lang))
-                        .font(.system(size: 11))
-                        .foregroundColor(BrushTheme.mutedText)
+                        .font(BrushFont.regular(11))
+                        .foregroundColor(BrushTheme.inkMuted)
                 }
             }
             .padding(.horizontal, 24)
-            .padding(.top, 22)
+            .padding(.top, 12)
 
             if let res = state.orphanCleanResult {
                 let fb = L10n.Orphaned.feedback(for: res, state.lang)
                 HStack(spacing: 10) {
-                    Image(systemName: fb.success ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundColor(fb.success ? Color(red: 0.20, green: 0.85, blue: 0.58) : .orange)
+                    LucideIcon(
+                        fb.success ? .checkCircle2 : .alertTriangle,
+                        size: 15,
+                        strokeWidth: 2,
+                        color: fb.success ? BrushTheme.limeDeep : Color(red: 0.84, green: 0.45, blue: 0.08)
+                    )
                     Text(fb.message)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.white)
+                        .font(BrushFont.medium(12))
+                        .foregroundColor(BrushTheme.inkPrimary)
                     Spacer()
                     Button {
                         state.orphanCleanResult = nil
                     } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(BrushTheme.mutedText)
+                        LucideIcon(.x, size: 12, strokeWidth: 2, color: BrushTheme.inkMuted)
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 9)
+                .padding(.vertical, 10)
                 .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill((fb.success ? Color.green : Color.orange).opacity(0.16))
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.white)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder((fb.success ? Color.green : Color.orange).opacity(0.35), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder((fb.success ? BrushTheme.lime : BrushTheme.amber).opacity(0.55), lineWidth: 1)
                 )
                 .padding(.horizontal, 24)
             }
 
             if state.orphanedItems.isEmpty {
                 VStack(spacing: 14) {
-                    IconBadgeView(systemName: "checkmark", gradient: BrushTheme.successGradient, size: 54)
+                    LucideBadgeView(icon: .check, tint: BrushTheme.limeDeep, background: BrushTheme.lime.opacity(0.16), size: 54)
                     Text(L10n.Orphaned.emptyTitle(state.lang))
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+                        .font(BrushFont.bold(18))
+                        .foregroundColor(BrushTheme.inkPrimary)
                     Text(L10n.Orphaned.emptySubtitle(state.lang))
-                        .font(.system(size: 13))
-                        .foregroundColor(BrushTheme.subtleText)
+                        .font(BrushFont.regular(13))
+                        .foregroundColor(BrushTheme.inkSecondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -93,23 +96,30 @@ public struct OrphanedSection: View {
                                     state.toggleOrphanSelection(orphan.id)
                                 } label: {
                                     HStack(spacing: 12) {
-                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                            .font(.system(size: 17))
-                                            .foregroundStyle(isSelected ? AnyShapeStyle(BrushTheme.orphanedGradient) : AnyShapeStyle(Color.white.opacity(0.3)))
+                                        LucideIcon(
+                                            isSelected ? .checkCircle2 : .circle,
+                                            size: 18,
+                                            strokeWidth: isSelected ? 2.1 : 1.7,
+                                            color: isSelected ? BrushTheme.limeDeep : BrushTheme.inkMuted
+                                        )
 
-                                        Image(systemName: "folder.badge.questionmark")
-                                            .font(.system(size: 18))
-                                            .foregroundColor(.orange)
+                                        LucideBadgeView(
+                                            icon: .folder,
+                                            tint: Color(red: 0.84, green: 0.45, blue: 0.08),
+                                            background: BrushTheme.amber.opacity(0.16),
+                                            size: 30
+                                        )
 
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(orphan.appName)
-                                                .font(.system(size: 13, weight: .semibold))
-                                                .foregroundColor(.white)
+                                                .font(BrushFont.semibold(13))
+                                                .foregroundColor(BrushTheme.inkPrimary)
                                             if let firstItem = orphan.items.first {
                                                 Text(firstItem.path)
-                                                    .font(.system(size: 10.5))
-                                                    .foregroundColor(BrushTheme.mutedText)
+                                                    .font(BrushFont.mono(10.5, weight: .regular))
+                                                    .foregroundColor(BrushTheme.inkMuted)
                                                     .lineLimit(1)
+                                                    .truncationMode(.middle)
                                             }
                                         }
 
@@ -118,8 +128,8 @@ public struct OrphanedSection: View {
                                         SafetyBadgeView(level: orphan.safety, lang: state.lang)
 
                                         Text(orphan.formattedSize)
-                                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                            .foregroundColor(.white.opacity(0.9))
+                                            .font(BrushFont.semibold(13))
+                                            .foregroundColor(BrushTheme.inkPrimary)
                                             .monospacedDigit()
                                             .frame(minWidth: 70, alignment: .trailing)
                                     }
@@ -134,7 +144,6 @@ public struct OrphanedSection: View {
                                     if state.isCleaning {
                                         ProgressView()
                                             .controlSize(.small)
-                                            .tint(.white)
                                     } else {
                                         Text(L10n.Orphaned.clean(state.lang))
                                     }
@@ -142,7 +151,7 @@ public struct OrphanedSection: View {
                                 .buttonStyle(GlassButtonStyle())
                                 .disabled(state.isCleaning)
                             }
-                            .glassCard(cornerRadius: 12, padding: 12)
+                            .bentoCard(cornerRadius: 14, padding: 12)
                         }
                     }
                     .padding(.horizontal, 24)
@@ -156,8 +165,8 @@ public struct OrphanedSection: View {
                     .buttonStyle(GlassButtonStyle())
 
                     Text(L10n.Orphaned.selectedOfTotal(selected: state.selectedOrphanIds.count, total: state.orphanedItems.count, state.lang))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(BrushTheme.subtleText)
+                        .font(BrushFont.medium(12))
+                        .foregroundColor(BrushTheme.inkSecondary)
 
                     Spacer()
 
@@ -170,16 +179,21 @@ public struct OrphanedSection: View {
                                     .controlSize(.small)
                                     .tint(.white)
                             } else {
-                                Image(systemName: "trash.fill")
+                                LucideIcon(
+                                    .trash2,
+                                    size: 14,
+                                    strokeWidth: 2,
+                                    color: (!state.selectedOrphanIds.isEmpty && !state.isCleaning) ? .white : BrushTheme.inkMuted
+                                )
                             }
                             Text(L10n.Orphaned.cleanSelected(ByteFormatter.format(state.selectedOrphanBytes), state.lang))
                         }
                     }
-                    .buttonStyle(GradientPillButtonStyle(gradient: BrushTheme.orphanedGradient, glowColor: .orange))
+                    .buttonStyle(GradientPillButtonStyle())
                     .disabled(state.selectedOrphanIds.isEmpty || state.isCleaning)
                 }
                 .padding(.horizontal, 24)
-                .padding(.bottom, 16)
+                .padding(.bottom, 14)
             }
         }
     }
